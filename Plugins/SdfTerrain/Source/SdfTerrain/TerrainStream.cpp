@@ -1776,10 +1776,102 @@ void UTerrainStream::Tick(float DeltaSeconds)
             return;
         }
     }
-    if (Ready() && S.WaterProbe && !FScreenshotRequest::IsScreenshotRequested())
+    if (Ready() && !S.Views.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("SdfDetailProbe"))
+        && !FScreenshotRequest::IsScreenshotRequested())
+    {
+        // Use the live edit path, with the clock frozen between paired views.
+        struct FDetail { SdfViews::FView View; float Hour; };
+        static const FDetail Shots[]={
+            {{TEXT("Sunset"),{-12,-301,55},{-35,-308,59}},17.6f},
+            {{TEXT("Twilight"),{-12,-301,55},{-35,-308,59}},18.15f},
+            {{TEXT("Night"),{-12,-301,55},{-35,-308,59}},0},
+            {{TEXT("BushNear"),{-18,-305,52},{-19.5,-307.5,50.6}},12},
+            {{TEXT("BushBack"),{-17,-303,53},{-19.5,-307.5,50.6}},12},
+            {{TEXT("Split"),{-28.2,-302.1,52.5},{-29.65,-300.4,52.5}},12},
+            {{TEXT("UnlitBank"),{-30,-357,64.2},{-32.5,-362,63.5}},0},
+            {{TEXT("LitBank"),{-30,-357,64.2},{-32.5,-362,63.5}},0},
+            {{TEXT("Torch"),{-32.5,-359,63.5},{-32.5,-363,63.5}},0}
+        };
+        if (S.Capture>=int(UE_ARRAY_COUNT(Shots))) { FPlatformMisc::RequestExit(false); return; }
+        const auto& Shot=Shots[S.Capture];
+        if (S.Settle++==0)
+        {
+            SdfViews::Apply(PC,Shot.View);
+            S.Lighting.Hour=Shot.Hour;
+            if (S.Capture==5)
+                S.Commands.Add(SdfCommand{A::Mine,{-29.5f,52.5f,-307},{0,0,1},nullptr,0,{},{}});
+            if (S.Capture==6 || S.Capture==7)
+                for (int I=0;I<(S.Capture==6 ? 3 : 1);++I)
+                    S.Commands.Add(SdfCommand{S.Capture==6 ? A::Mine : A::Torch,{-32.5f,63.5f,-355},{0,0,-1},nullptr,0,{},{}});
+        }
+        if (S.Settle>100)
+        {
+            if (S.Capture>=7 && S.Lighting.Lamps.Num()!=1) { FPlatformMisc::RequestExitWithStatus(false,1); return; }
+            FScreenshotRequest::RequestScreenshot(S.Views/(FString(Shot.View.Name)+TEXT(".png")),false,false);
+            ++S.Capture;
+            S.Settle=0;
+        }
+    }
+    else if (Ready() && S.WaterProbe && !FScreenshotRequest::IsScreenshotRequested())
         S.CaptureWater(PC,DeltaSeconds);
     else if (Ready() && !S.Views.IsEmpty() && !FScreenshotRequest::IsScreenshotRequested())
     {
+        if (FParse::Param(FCommandLine::Get(),TEXT("SdfMoonProbe")))
+        {
+            // Hold the viewpoint and clouds still while the real-time sky
+            // capture and indirect lighting settle at each clock position.
+            constexpr int Times[]={1730,1745,1800,1815,1817,1830,1845,1900,1910,1915,1930,2000,2200,0,500,530,545,600,615};
+            if (S.Capture>=int(UE_ARRAY_COUNT(Times))) { FPlatformMisc::RequestExit(false); return; }
+            const int Time=Times[S.Capture];
+            if (S.Settle++==0)
+            {
+                if (!S.Capture) SdfViews::Apply(PC,{TEXT("Valley"),{45,-314,61},{0,-310,52}});
+                S.Lighting.Hour=Time/100+(Time%100)/60.f;
+            }
+            if (S.Settle>90)
+            {
+                FScreenshotRequest::RequestScreenshot(S.Views/FString::Printf(TEXT("Valley%04d.png"),Time),false,false);
+                ++S.Capture;
+                S.Settle=0;
+            }
+            return;
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("SdfSurfaceProbe")))
+        {
+            static const SdfViews::FView Shots[]={
+                {TEXT("Roots"),{-36,-303,52.8},{-50,-299,52.3}},
+                {TEXT("Canopy"),{-36,-303,52.8},{-50,-299,61}},
+                {TEXT("Underside"),{-36,-303,46},{-49,-288,53}},
+                {TEXT("CastleSeam"),{.18,-312,48.85},{-5,-324,49.6}},
+                {TEXT("CastleBelow"),{2,-311,44},{-6,-323,51}},
+                {TEXT("Slope"),{-39,-365,73},{-44,-375,76}},
+                {TEXT("Ridge"),{-38,-380,91},{-59,-390,93}},
+                {TEXT("Shadow"),{-3,-315,52},{-5.5,-322,49}}
+            };
+            constexpr int Bridge=UE_ARRAY_COUNT(Shots)-1;
+            const auto& Shot=Shots[FMath::Min(int(S.Capture),Bridge)];
+            if (S.Settle++==0)
+            {
+                SdfViews::Apply(PC,Shot);
+                S.Lighting.Hour=S.Capture==1 ? 0.f : 12.f;
+                return;
+            }
+            if (S.Settle<=90) return;
+            // Step the sun by one 60 Hz frame per capture, independent of
+            // screenshot readback cost, with the camera and clouds fixed.
+            const int Frame=S.Capture-Bridge;
+            FString Label=Shot.Name;
+            if (Frame>=0)
+            {
+                if (Frame>=16) { FPlatformMisc::RequestExit(false); return; }
+                Label+=FString::Printf(TEXT("%02d"),Frame);
+                S.Lighting.Hour=12.f+(Frame+1)/3600.f;
+            }
+            FScreenshotRequest::RequestScreenshot(S.Views/(Label+TEXT(".png")),false,false);
+            if (Frame<0) S.Settle=0;
+            ++S.Capture;
+            return;
+        }
         constexpr int Num=UE_ARRAY_COUNT(SdfViews::Views);
         constexpr int WaterStart=Num+3;
         const int WaterView=S.Capture-WaterStart;

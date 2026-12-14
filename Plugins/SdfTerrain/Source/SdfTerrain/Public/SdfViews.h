@@ -13,11 +13,11 @@ inline const FView Views[]={
     {TEXT("Cove"),{-40,-214,51},{-43,-227,45}},
     {TEXT("Watchtower"),{4.5,-311.5,59.5},{-10,-331,55.5}}
 };
-inline void Apply(APlayerController* PC,int Index)
+inline void Apply(APlayerController* PC,const FView& V)
 {
-    const auto& V=Views[Index];
     PC->GetPawn()->SetActorLocation(V.Eye*100.-FVector(0,0,PC->GetPawn()->BaseEyeHeight));
     PC->SetControlRotation((V.Target-V.Eye).Rotation());
     PC->FOV(72.f);
 }
+inline void Apply(APlayerController* PC,int Index) { Apply(PC,Views[Index]); }
 }

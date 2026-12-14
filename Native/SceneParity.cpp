@@ -21,6 +21,12 @@ auto triangles(const uint32_t* indices,int count,Read read)
         Triangle t{};
         for (int j=0;j<3;++j) t[j]=read(indices[i+j]);
         if (t[0][8]==8) continue;
+        // The source overlaps each edge by 1.5 cm and adds skirts. Compare
+        // the unchanged interior here. checkCastleEdge tests the new join.
+        if (std::any_of(t.begin(),t.end(),[](const Point& p) {
+            return std::abs(std::remainder(p[0],1600.))<=2 ||
+                   std::abs(std::remainder(p[2],1600.))<=2;
+        })) continue;
         std::rotate(t.begin(),std::min_element(t.begin(),t.end()),t.end());
         result.push_back(t);
     }

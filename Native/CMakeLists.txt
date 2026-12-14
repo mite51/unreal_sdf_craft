@@ -19,6 +19,8 @@ foreach(anchor "struct SourceJobs::Impl {" "p.pending = missing.size();")
 endforeach()
 string(REPLACE "struct SourceJobs::Impl {" "struct SourceJobs::Impl {\n    SourceCompletion completion;" source_code "${source_code}")
 string(REPLACE "p.pending = missing.size();" "p.completion.wait(p.stream);\n    p.pending = missing.size();" source_code "${source_code}")
+string(REPLACE "\"source_columns.h\"" "\"AlpineHeight.h\"" source_code "${source_code}")
+string(REPLACE "SourceColumns::sampleHeight(" "SourceColumns::alpineHeight(" source_code "${source_code}")
 file(CONFIGURE OUTPUT source_jobs.cu CONTENT "#include \"SourceCompletion.cuh\"\n@source_code@" @ONLY)
 add_library(SdfCuda SHARED Reference/src/trees/tree_prefab.cpp Reference/src/trees/tree_prefab_io.cpp Device.cu Interop.cpp Tile.cpp Remesh.cpp "${CMAKE_CURRENT_BINARY_DIR}/source_jobs.cu")
 target_include_directories(SdfCuda PUBLIC ../Plugins/SdfTerrain/Source/SdfTerrain PRIVATE Reference/src ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
@@ -48,11 +50,27 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${world_generato
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${world_generator}" "${world_source}"
     "${CMAKE_CURRENT_BINARY_DIR}/RuntimeWorld.cpp" COMMAND_ERROR_IS_FATAL ANY)
 target_sources(SdfCuda PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/RuntimeWorld.cpp" "${CMAKE_CURRENT_BINARY_DIR}/RuntimeTreeCache.cpp" $<TARGET_OBJECTS:WorldCore> $<TARGET_OBJECTS:Adaptive>)
-target_include_directories(SdfCuda PRIVATE Reference/src/trees)
+target_include_directories(SdfCuda PRIVATE Reference/src/trees "${CMAKE_CURRENT_BINARY_DIR}")
 set_target_properties(SdfCuda PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE
     "${CMAKE_CURRENT_SOURCE_DIR}/../Plugins/SdfTerrain/Binaries/Win64")
 include(CTest)
 add_subdirectory(Reference)
+# Runtime CPU generation, CUDA source jobs and the resident column kernel
+# share terrain rules. Leave the imported reference and its tests untouched.
+set(runtime_terrain "${CMAKE_CURRENT_SOURCE_DIR}/GenerateTerrain.py")
+set(ref_src "${CMAKE_CURRENT_SOURCE_DIR}/Reference/src")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${runtime_terrain}"
+    "${ref_src}/source_columns.h" "${ref_src}/terrain_mesh.cpp" "${ref_src}/trees/tree_mesher.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ref_src}/world.cpp")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${runtime_terrain}" "${ref_src}"
+    "${CMAKE_CURRENT_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/RuntimeColumns.inl"
+    COMMAND Python3::Interpreter "${runtime_terrain}" "${CMAKE_CURRENT_BINARY_DIR}/Reference/terrain_bench_core.inl"
+        "${CMAKE_CURRENT_BINARY_DIR}" --device
+    DEPENDS "${runtime_terrain}" "${CMAKE_CURRENT_BINARY_DIR}/Reference/terrain_bench_core.inl" VERBATIM)
+target_sources(SdfCuda PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/RuntimeColumns.cpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/RuntimeColumns.inl" "${CMAKE_CURRENT_BINARY_DIR}/RuntimeTerrain.cpp"
+    "${CMAKE_CURRENT_BINARY_DIR}/RuntimeBark.cpp")
 if(BUILD_TESTING)
     add_executable(PacingTests PacingTests.cpp)
     add_test(NAME AdaptiveGpuPacing COMMAND PacingTests)

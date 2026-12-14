@@ -73,7 +73,9 @@ void FHillsideLight::Start(AActor* Root,UMaterialInstanceDynamic* Mat,UDirection
     Volume->RegisterComponent();
     Sun->bCastCloudShadows=!FParse::Param(FCommandLine::Get(),TEXT("SdfNoCloudShadows"));
     Sun->CloudShadowStrength=.39f;
-    Sun->ContactShadowLength=.025f;
+    // Screen-space contact rays flicker where the water crosses the bank.
+    // Keep the continuous celestial clock and use the directional shadow maps.
+    Sun->ContactShadowLength=0.f;
     Sun->MarkRenderStateDirty();
     Atlas=UTexture2D::CreateTransient(3072,1536,PF_R8G8);
     Atlas->SRGB=false;
@@ -203,18 +205,25 @@ void FHillsideLight::Tick(AActor* Root,FVector Eye,float Dt)
     }
     Clouds->SetScalarParameterValue(TEXT("WindSeconds"),Wind);
     const double Phase=(Hour-12)*UE_PI/12;
-    const float Day=FMath::Clamp(float(FMath::Cos(Phase)*3),0.f,1.f);
-    const FVector Ray=FRotator(0,-55,0).RotateVector(FVector(.743*FMath::Cos(Phase),FMath::Sin(Phase),-.669*FMath::Cos(Phase)));
+    const double Solar=FMath::Cos(Phase);
+    const float Day=FMath::Clamp(float(Solar*3),0.f,1.f);
+    const float Moonlight=FMath::Clamp(float(-Solar*3),0.f,1.f);
+    const FVector Ray=FRotator(0,-55,0).RotateVector(FVector(.743*Solar,FMath::Sin(Phase),-.669*Solar));
     Sun->SetWorldRotation(Ray.Rotation());
     Moon->SetWorldRotation((-Ray).Rotation());
     Sun->SetLightColor(FMath::Lerp(FLinearColor(1,.34f,.15f),FLinearColor::White,Day*Day));
     Sun->SetIntensity(4.2f*Day);
-    Moon->SetIntensity(.52f*FMath::Clamp(float(-FMath::Cos(Phase)*3),0.f,1.f));
+    Moon->SetIntensity(.52f*Moonlight);
     Sky->SetIntensity(.36f+1.2f*Day);
-    const float Twilight=FMath::Clamp(1.f-3.f*float(FMath::Abs(FMath::Cos(Phase)-.08)),0.f,1.f);
+    // End the warm surface glow at the horizon. Fading it after sunset
+    // used to remove more light than the rising moon added.
+    const float Twilight=FMath::SmoothStep(0.f,.16f,float(Solar))*(1.f-FMath::SmoothStep(.16f,.42f,float(Solar)));
+    // Keep some sky fill at the horizon so the ground remains readable.
+    // The moon lifts this floor even where its direct light is blocked.
+    const float SkyFill=FMath::Lerp(.15f,1.f,Day)+.15f*Moonlight;
     for(auto* Surface:{Terrain,Foliage}) if(Surface)
     {
-        Surface->SetScalarParameterValue(TEXT("Daylight"),Day);
+        Surface->SetScalarParameterValue(TEXT("Daylight"),SkyFill);
         Surface->SetScalarParameterValue(TEXT("Twilight"),Twilight);
     }
     Flames.Sort([Eye](auto A,auto B){return FVector::DistSquared(A,Eye)<FVector::DistSquared(B,Eye);});

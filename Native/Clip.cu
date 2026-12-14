@@ -25,7 +25,7 @@ __device__ float clipClamp(float v,float lo,float hi) {return fminf(hi,fmaxf(lo,
 // Low word counts vertices, high word counts indices. A convex triangle
 // clipped by four planes has <=7 corners and <=7 skirt quads (57 indices).
 template<bool Emit>
-__global__ void clip(const ExportVertexGPU* src,unsigned triangles,Counts* sums,
+__global__ void clip(const ExportVertexGPU* src,unsigned triangles,GroundRim rim,Counts* sums,
                      unsigned char* storage,size_t capacity)
 {
     unsigned t=blockIdx.x*blockDim.x+threadIdx.x;
@@ -43,7 +43,7 @@ __global__ void clip(const ExportVertexGPU* src,unsigned triangles,Counts* sums,
     Counts start=Emit && t ? sums[t-1] : 0;
     ClipSink<Vertex,Emit> v{vertices,unsigned(start)};
     ClipSink<unsigned,Emit> i{indices,unsigned(start>>32)};
-    clipTriangle(src,t,v,i);
+    clipTriangle(src,t,rim,v,i);
     if constexpr(!Emit) sums[t]=v.count | (Counts(i.count)<<32);
 }
 
@@ -91,7 +91,7 @@ ClipScratch::~ClipScratch()
     if(scratch) cudaFree(scratch);
 }
 
-bool clipAdaptive(const ExportVertexGPU* src,unsigned count,std::vector<Vertex>& vertices,
+bool clipAdaptive(const ExportVertexGPU* src,unsigned count,const GroundRim& rim,std::vector<Vertex>& vertices,
                   std::vector<unsigned>& indices)
 {
     if(!current || count<3 || count%3 || count/3>UINT_MAX/57) return false;
@@ -102,7 +102,7 @@ bool clipAdaptive(const ExportVertexGPU* src,unsigned count,std::vector<Vertex>&
     size_t bytes=0;
     if(cub::DeviceScan::InclusiveSum(nullptr,bytes,b.offsets,b.offsets,n)!=cudaSuccess ||
        !reserve(b.scratch,b.scratchCapacity,bytes)) return false;
-    clip<false><<<(n+127)/128,128>>>(src,n,b.offsets,nullptr,0);
+    clip<false><<<(n+127)/128,128>>>(src,n,rim,b.offsets,nullptr,0);
     if(cudaGetLastError()!=cudaSuccess ||
        cub::DeviceScan::InclusiveSum(b.scratch,bytes,b.offsets,b.offsets,n)!=cudaSuccess)
         return false;
@@ -128,7 +128,7 @@ bool clipAdaptive(const ExportVertexGPU* src,unsigned count,std::vector<Vertex>&
     for(;;) {
         if(!reserve(p.storage,p.capacity,budget)) return false;
         b.readback.resize(budget);
-        clip<true><<<(n+127)/128,128>>>(src,n,b.offsets,p.storage,budget);
+        clip<true><<<(n+127)/128,128>>>(src,n,rim,b.offsets,p.storage,budget);
         if(cudaGetLastError()!=cudaSuccess) return false;
         if(cudaMemcpy(b.readback.data(),p.storage,budget,cudaMemcpyDeviceToHost)!=cudaSuccess)
             return false;
@@ -155,7 +155,7 @@ bool clipAdaptive(const ExportVertexGPU* src,unsigned count,std::vector<Vertex>&
     p.nv=nv;
     p.ni=ni;
     p.host=vertices.data();
-    // In validation runs let the original CPU clipper consume the exact
+    // In validation runs let the runtime CPU clipper consume the exact
     // same export. Transfer verification compares it against device output.
     // A different size or reallocation routes to the forbidden host upload.
     if(compare) {

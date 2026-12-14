@@ -11,7 +11,9 @@
 FTreeGeometry::FTreeGeometry(const SdfTree& Tree,bool BuildLumen)
 {
     Render=MakeUnique<FStaticMeshRenderData>();
-    const int Levels=Tree.Damage ? 1 : 2;
+    // Bushes and small saplings have very few cards. Retain their full
+    // silhouette instead of dropping two in three cards at a single switch.
+    const int Levels=Tree.Damage || Tree.Height<=3.f ? 1 : 2;
     Render->AllocateLODResources(Levels);
     FBox Bounds(ForceInit);
     for (int L=0;L<Levels;++L)
@@ -73,7 +75,11 @@ FTreeGeometry::FTreeGeometry(const SdfTree& Tree,bool BuildLumen)
     }
     Render->Bounds=FBoxSphereBounds(Bounds);
     Render->ScreenSize[0].Default=1.f;
-    if (Levels==2) Render->ScreenSize[1].Default=FMath::Clamp(float(Render->Bounds.SphereRadius)/FMath::Max(4500.f,Tree.Height*250.f),.01f,.6f);
+    if (Levels==2)
+    {
+        const float RangeCm=FMath::Max(6500.f,Tree.Height*400.f);
+        Render->ScreenSize[1].Default=FMath::Clamp(float(Render->Bounds.SphereRadius)/RangeCm,.005f,.16f);
+    }
 }
 
 UStaticMesh* FTreeGeometry::Install(UObject* Outer,UMaterialInterface* Material)

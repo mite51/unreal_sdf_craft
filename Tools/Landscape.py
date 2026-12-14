@@ -24,7 +24,7 @@ def texture(name):
     tex = assets.load_asset(asset)
     if not tex:
         raise ValueError(asset)
-    if variants_only:
+    if variants_only or "-SdfMaterialsOnly" in u.SystemLibrary.get_command_line():
         return tex
     tex.set_editor_property("srgb", True)
     tex.set_editor_property("never_stream", True)
@@ -108,13 +108,25 @@ def build(name,solid=False,prefab=False):
     if not solid:
         custom("Canopy cutout",640,["Layers","Coords","Top","Forest","Classic","Mode"],
                cards+"return CardTexel.a;",u.MaterialProperty.MP_OPACITY_MASK,True)
-    custom("Torch fill",1000,lighting_inputs+["Daylight","Twilight","Albedo"],field+
+    finish="""bool leaf=round(Layers.y)==8 && round(Layers.x)>=6;
+              bool ground=round(Layers.y)!=8 && round(Layers.x)<=4;
+           """
+    fill_inputs=lighting_inputs+["Daylight","Twilight","Albedo"]
+    if "Norm" not in fill_inputs:
+        fill_inputs.append("Norm")
+    custom("Torch fill",1000,fill_inputs,field+finish+
            """float3 sky=lerp(float3(.0015,.003,.007),float3(.007,.011,.017),Daylight);
-           sky=sky*(.32+2.9*Albedo)+Twilight*(Albedo+.025)*float3(.148,.127,.174);
+           // Leaf cards see less twilight under the canopy. Leave the
+           // midnight and full daylight terms unchanged.
+           float dusk=Twilight;
+           if (leaf) dusk*=lerp(.04,.22,Daylight)*saturate(.45+.55*Norm.z);
+           sky=sky*(.32+2.9*Albedo)+dusk*(Albedo+.025)*float3(.148,.127,.174);
            return (round(Layers.x)==68 ? float3(5,1.8,0.16) : float3(0,0,0))+
                light.y*light.y*float3(.052,.016,.002)+light.x*light.x*sky;""",u.MaterialProperty.MP_EMISSIVE_COLOR)
-    custom("Rock specular",1250,lighting_inputs,field+
-           "return .4*max(light.x,light.y);",u.MaterialProperty.MP_SPECULAR,True)
+    custom("Surface specular",1250,lighting_inputs,field+finish+
+           "return leaf ? .035 : (ground ? .12 : .4)*max(light.x,light.y);",u.MaterialProperty.MP_SPECULAR,True)
+    custom("Surface roughness",1490,["Layers"],finish+
+           "return leaf ? .92 : (ground ? .87 : .5);",u.MaterialProperty.MP_ROUGHNESS,True)
     if not assets.save_loaded_asset(mat,False):
         raise RuntimeError("Cannot save "+path)
     u.log("Landscape material built "+path)

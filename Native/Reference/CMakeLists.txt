@@ -1,10 +1,10 @@
 
 include_directories(src "${CMAKE_CURRENT_BINARY_DIR}")
-add_library(WorldCore OBJECT src/world.cpp src/terrain_mesh.cpp
-    src/trees/tree_species.cpp src/trees/tree_skeleton.cpp
-    src/trees/tree_placement.cpp src/trees/tree_voxelize.cpp src/trees/tree_mesher.cpp
+add_library(WorldCore OBJECT src/trees/tree_species.cpp src/trees/tree_skeleton.cpp
+    src/trees/tree_placement.cpp src/trees/tree_voxelize.cpp
     src/trees/oak_wood.cpp src/trees/tree_canopy.cpp)
-add_library(World STATIC src/trees/tree_cache.cpp $<TARGET_OBJECTS:WorldCore>)
+add_library(World STATIC src/world.cpp src/terrain_mesh.cpp src/trees/tree_mesher.cpp
+    src/trees/tree_cache.cpp $<TARGET_OBJECTS:WorldCore>)
 add_library(Adaptive OBJECT src/sdf_editor.cpp
     src/sdf_scenes.cpp src/mesh/FlexiPolish.cu)
 target_include_directories(Adaptive PRIVATE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})

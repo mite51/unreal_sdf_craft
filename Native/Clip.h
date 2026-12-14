@@ -48,4 +48,23 @@ private:
     ClipScope* previous;
 };
 
-bool clipAdaptive(const ExportVertexGPU*,unsigned,std::vector<Vertex>&,std::vector<unsigned>&);
+// Pass the agreed perimeter by value. A remesh cache hit can reuse an old
+// export without uploading the scene to the worker's current CUDA buffers.
+struct GroundRim {
+    float height[4][17]; // -X, +X, -Z, +Z in increasing lattice order
+    float smoothSeal;
+    // Quarter-metre intervals touched by an edit. Its blended transition
+    // can include triangles still classified as natural ground.
+    unsigned long long edited[4];
+    void mark(float x0,float z0,float x1,float z1) {
+        for (int side=0;side<4;++side) {
+            float edge=(side&1) ? 16.f : 0.f;
+            if ((side<2 ? x0 : z0)>edge || (side<2 ? x1 : z1)<edge) continue;
+            float start=side<2 ? z0 : x0, end=side<2 ? z1 : x1;
+            for (int i=0;i<64;++i)
+                if (i+1>=4*start && i<=4*end) edited[side]|=1ull<<i;
+        }
+    }
+};
+
+bool clipAdaptive(const ExportVertexGPU*,unsigned,const GroundRim&,std::vector<Vertex>&,std::vector<unsigned>&);

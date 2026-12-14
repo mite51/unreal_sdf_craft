@@ -44,6 +44,7 @@ struct Cell
 {
     Brick* b;
     int i;
+    bool openSky() const { return i/256>=b->roof[i%256]; }
     Cell next(int d) const
     {
         static constexpr int step[]={1,-1,16,-16,256,-256};
@@ -135,8 +136,14 @@ struct Field
                 if(!n.b || !n.b->updating) continue;
                 auto& v=n.b->cells[n.i];
                 if(v.sky+1>=l.sky && v.torch+1>=l.torch) continue;
-                if(v.sky+1<l.sky) v.sky=l.sky-1;
-                if(v.torch+1<l.torch) v.torch=l.torch-1;
+                // The atlas is diffuse fill. Let the shadowed point light
+                // illuminate the opening without flooding the outside wall
+                // from around its lip. Outdoor lamps still light open cells.
+                const bool sky=v.sky+1<l.sky;
+                const bool torch=v.torch+1<l.torch && (c.openSky() || !n.openSky());
+                if (!sky && !torch) continue;
+                if(sky) v.sky=l.sky-1;
+                if(torch) v.torch=l.torch-1;
                 queue.push_back(n);
             }
         }

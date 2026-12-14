@@ -58,17 +58,32 @@ if (finish==8)
 {
     float3 tint=pow(max(.02,Tint.rgb*2),2.2);
     if (id>=8) return CardTexel.rgb*tint*1.65;
-    float2 tuv=id>=6?uv:Coords;
+    // Unified large trunks have world-projected bark and no bark UVs.
+    // Cut sides and caps share trunk-local ring coordinates.
+    float2 tuv=id>=6 || (id<4 && round(Top.x)==2) ? uv : Coords;
     if (Mode>1.5) return S.sampleLayer(Forest,ForestSampler,id+(Mode>2.5?12:0),tuv)*tint*(id>=6?1.55:1.);
     if (Mode>.5) return Classic.SampleLevel(ClassicSampler,(float2(fmod(id+11,8.),floor((id+11)/8.))+frac(tuv))/8.,0).rgb*tint*1.35;
     float wood=id>=6?7:(id>=4?6:5);
-    float3 tree=S.pack(wood,id>=6?uv:Coords,Mode,Ground,GroundSampler,Classic,ClassicSampler);
+    float3 tree=S.pack(wood,tuv,Mode,Ground,GroundSampler,Classic,ClassicSampler);
     if(id==1) tree=lerp(tree,float3(.63,.60,.52),.68);
     return tree*tint*(id>=6?1.55:1.);
 }
 #endif
 #ifndef SDF_PREFAB_ONLY
-float3 c=S.pack(id,uv,Mode,Ground,GroundSampler,Classic,ClassicSampler);
+// U=-2 marks heightfield caps. Their four incident columns share a
+// coverage value, so both sides of a grass/stone edge use the same mix.
+bool cap=Coords.x < -1.5 && finish<=2;
+float3 c;
+if (cap && (id==3 || (id==2 && Spread.x>0))) {
+    float3 w=axis*axis;
+    w*=w;
+    w/=max(.001,w.x+w.y+w.z);
+    c=.74*(w.x*S.pack(3,float2(p.y,-p.z),Mode,Ground,GroundSampler,Classic,ClassicSampler)
+          +w.y*S.pack(3,float2(p.x,-p.z),Mode,Ground,GroundSampler,Classic,ClassicSampler)
+          +w.z*S.pack(3,p.xy,Mode,Ground,GroundSampler,Classic,ClassicSampler));
+} else {
+    c=S.pack(id,uv,Mode,Ground,GroundSampler,Classic,ClassicSampler);
+}
 float style=floor(raw/16);
 if(style==1) {
     float2 course=uv/float2(1.45,.74);
@@ -81,7 +96,7 @@ if(style==2) c=float3(.42,.014,.027)*(.82+.14*cos(uv.x*13)+.04*cos(uv.x*30));
 if(style==3) c=float3(.90,.48,.075)*(.85+.15*c.r);
 if(style==4) c=float3(1,.46,.055);
 float grain=S.noise(floor(p.xy*19+p.z*4));
-if (finish>0) {
+if (finish>0 && !cap) {
     float depth=min(Top.x/256.,.75*Coords.y);
     float tip=clamp(.72+(grain-.5)*.45+(finish==2?.035:.11)*sin(dot(p.xy,float2(67,89))),.32,.97);
     float fade=max(.001,fwidth(Coords.x));
@@ -91,11 +106,16 @@ if (finish>0) {
     if(finish==1 && Mode<.5) coat*=.75+Texture2DSample(Grass,GrassSampler,frac(uv*2)).g;
     c=lerp(c,coat,mask);
 }
-float2 fringe=smoothstep(.18,.89,Spread+(grain-.5)*.25)*Tint.rg;
-c=lerp(c,S.pack(0,p.xy,Mode,Ground,GroundSampler,Classic,ClassicSampler),fringe.x);
+float2 fringe=smoothstep(.08,.92,Spread+(grain-.5)*.14)*Tint.rg;
+if (cap) {
+    fringe*=smoothstep(float2(.47,.37),float2(.70,.58),axis.zz);
+}
+float3 grass=S.pack(0,p.xy,Mode,Ground,GroundSampler,Classic,ClassicSampler);
+if (cap && Mode<.5) grass*=.75+Texture2DSample(Grass,GrassSampler,frac(p.xy*2)).g;
+c=lerp(c,grass,fringe.x);
 c=lerp(c,S.pack(9,p.xy,Mode,Ground,GroundSampler,Classic,ClassicSampler),fringe.y);
 float meadow=.5+.25*sin(.46*p.x+.38*p.y)+.25*sin(.77*p.y-.23*p.x);
-float grassWeight=finish==1 && Coords.x<0 ? 1. : fringe.x;
+float grassWeight=!cap && finish==1 && Coords.x<0 ? 1. : fringe.x;
 if (Mode!=1) c*=lerp(float3(1,1,1),lerp(float3(.59,.72,.73),float3(.93,.88,.55),meadow),grassWeight);
 // The two 128-row atlas pages follow the flood grids in TerrainStream.
 bool bridge=p.y < -270.;
@@ -113,7 +133,7 @@ if(ShoreEnabled>.5 && height<.5 && height>-4.1 && all(cell>=0.) &&
     float glint=pow(saturate(1.-abs(sin(q.x+sin(q.y))+cos(q.y*1.4+sin(q.x*1.2)))),7.);
     c=lerp(c,c*float3(.25,.93,.94)+float3(.008,.13,.126)*(1.+glint),wet*depth);
 }
-if(id==3 && style==0) {
+if(!cap && id==3 && style==0) {
     float3 facet=abs(normalize(cross(ddx(p),ddy(p))+1e-9));
     c*=.59+.18*facet.z+.07*facet.x;
 }

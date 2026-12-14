@@ -1,4 +1,5 @@
 #include "SdfNative.h"
+#include "world.h"
 #include <cstdio>
 #include <chrono>
 #include <fstream>
@@ -47,6 +48,63 @@ static void checkWorkshopCoverage(const SdfTileView& view)
 }
 
 void compareScene(SdfSession* session, const std::filesystem::path& file);
+
+// A hanging skirt can pass a top-down coverage test. Check each edge
+// subdivision against the same 17 lattice samples on both sides.
+using CastleProfile=std::array<float,17>;
+static CastleProfile castleProfile(const SdfTileView& mesh,float x)
+{
+    CastleProfile h{};
+    for (int i=0;i<mesh.VertexCount;++i) {
+        const auto& v=mesh.Vertices[i];
+        const auto* p=v.Position;
+        if (v.Layers[1]==8 || p[0]!=x || p[2]<0 || p[2]>16 || p[2]!=int(p[2])) continue;
+        auto& y=h[int(p[2])];
+        if (y && y!=p[1]) throw std::runtime_error("Multiple heights on castle edge");
+        y=p[1];
+    }
+    return h;
+}
+
+static void checkCastleEdge(const SdfTileView& mesh,float x,bool west,const CastleProfile& h)
+{
+    unsigned knots=0;
+    double length=0;
+    for (int i=0;i<mesh.IndexCount;++i) {
+        const auto& v=mesh.Vertices[mesh.Indices[i]];
+        const auto* p=v.Position;
+        if (v.Layers[1]==8 || (west ? p[0]>x : p[0]<x)) continue;
+        if (p[0]!=x || p[2]<0 || p[2]>16) throw std::runtime_error("Castle edge overlaps terrain");
+        int k=std::min(int(p[2]),15);
+        float y=h[k]+(h[k+1]-h[k])*(p[2]-k);
+        if (!h[k] || !h[k+1] || std::abs(y-p[1])>.0001f)
+            throw std::runtime_error("Castle edge leaves the ground profile");
+        if (p[2]==int(p[2])) knots|=1u<<int(p[2]);
+        const auto* q=mesh.Vertices[mesh.Indices[i-i%3+(i+1)%3]].Position;
+        if (q[0]==x) length+=std::abs(q[2]-p[2]);
+    }
+    if (knots!=0x1ffff || std::abs(length-16)>.0001)
+        throw std::runtime_error("Incomplete or duplicate castle edge");
+    printf("Castle ground edge %.6f m across all 17 lattice samples\n",length);
+}
+
+static void checkCastleJoins(SdfSession* session)
+{
+    // At x=-16 an ordinary chunk meets an adaptive one. At x=0 two
+    // independently refined chunks meet across a streaming tile boundary.
+    SdfTileView stats{}, parts[16]{};
+    if (auto e=SdfBuildParts(session,-1,-5,0x0c,&stats,parts)) throw std::runtime_error(e);
+    if (parts[2].AdaptiveCount || !parts[3].AdaptiveCount)
+        throw std::runtime_error("Castle transition missing");
+    const auto left=castleProfile(parts[2],48);
+    checkCastleEdge(parts[2],48,false,left);
+    checkCastleEdge(parts[3],48,true,left);
+    const auto right=castleProfile(parts[3],64);
+    checkCastleEdge(parts[3],64,false,right);
+    if (auto e=SdfBuildParts(session,0,-5,1,&stats,parts)) throw std::runtime_error(e);
+    if (!parts[0].AdaptiveCount) throw std::runtime_error("Castle neighbor missing");
+    checkCastleEdge(parts[0],0,true,right);
+}
 
 static void checkEditing(SdfSession* session)
 {
@@ -100,6 +158,7 @@ static void checkEditing(SdfSession* session)
     if (std::abs(act(A::Pick).Hit[1]-original)>.02f) throw std::runtime_error("Undo failed");
     auto cut = act(A::Cut);
     if (cut.DirtyMask != 3 || cut.PrimitiveCount != count+1) throw std::runtime_error("Seam invalidation failed");
+    if (cut.Chunks[0]!=0x88 || cut.Chunks[1]!=0x11) throw std::runtime_error("Unexpected seam neighbours");
     for (int t=0;t<2;++t)
     {
         SdfTileView stats{}, parts[16]{};
@@ -176,6 +235,45 @@ static bool identical(const SdfTileView& a, const SdfTileView& b)
         std::memcmp(a.Indices,b.Indices,a.IndexCount*sizeof(uint32_t)) == 0;
 }
 
+// Compare against the independent, unfiltered height sampler linked into
+// TileTests. Duplicate cap corners include both sides of the chunk seams.
+static void checkMountain(const SdfTileView& tile, int tileZ)
+{
+    struct Corner { float height=0; int grass=0, snow=0; };
+    Corner grid[65][65]{};
+    int mixed=0, caps=0;
+    for (int i=0;i<tile.VertexCount;++i)
+    {
+        const auto& v=tile.Vertices[i];
+        if (v.Layers[1]==8 || v.UV[0]!=-2) continue;
+        ++caps;
+        int x=int(v.Position[0]), z=int(v.Position[2]);
+        if (unsigned(x)>64 || unsigned(z)>64) throw std::runtime_error("Cap outside tile");
+        Corner& c=grid[z][x];
+        if (c.height && (c.height!=v.Position[1] || c.grass!=v.Blend[0] || c.snow!=v.Blend[1]))
+            throw std::runtime_error("Height or finish discontinuity");
+        c={v.Position[1],v.Blend[0],v.Blend[1]};
+        if (c.grass>0 && c.grass<255) ++mixed;
+    }
+    if (caps!=64*64*6 || !mixed) throw std::runtime_error("Unexpected cap skirts or missing grass transition");
+    double before=0,after=0;
+    for (int x=1;x<64;++x)
+        for (int z=1;z<64;++z)
+        {
+            auto original=[&](int dx,int dz){return terrainHeight(float(x-64+dx),float(z+64*tileZ+dz));};
+            const float h=original(0,0);
+            if (h<80) continue;
+            for (int dx : {0,1})
+            {
+                int dz=1-dx;
+                before+=std::abs(original(-dx,-dz)+original(dx,dz)-2*h);
+                after+=std::abs(grid[z-dz][x-dx].height+grid[z+dz][x+dx].height-2*grid[z][x].height);
+            }
+        }
+    printf("Mountain mixed grass vertices %d, ridge second differences %.2f -> %.2f\n",mixed,before,after);
+    if (!(after<before)) throw std::runtime_error("No reduction in alpine ridge jaggedness");
+}
+
 static void checkForest(SdfSession* s)
 {
     const SdfTree* trees=nullptr;
@@ -191,6 +289,16 @@ static void checkForest(SdfSession* s)
         detailed+=t.Near.IndexCount/3;
         distant+=t.Far.IndexCount/3;
         if (!t.Cells || !t.Far.IndexCount || t.Far.IndexCount>t.Near.IndexCount) throw std::runtime_error("Invalid prefab");
+        for (auto* lod : {&t.Near,&t.Far})
+        {
+            float bottom=0;
+            for (int j=0;j<lod->IndexCount;++j)
+            {
+                const auto& v=lod->Vertices[lod->Indices[j]];
+                if (v.Layers[0]<4) bottom=std::min(bottom,v.Position[1]);
+            }
+            if (t.Height>=4 && bottom> -1.f) throw std::runtime_error("Trunk above shaped cap floor");
+        }
     }
     printf("Catalog triangles %lld near, %lld distant\n",(long long)detailed,(long long)distant);
     if (distant>=detailed) throw std::runtime_error("No forest LOD reduction");
@@ -285,6 +393,33 @@ static void checkForest(SdfSession* s)
         printf("Hillside radius 8 %d sources, %d visible with trees\n",loaded,visible);
         if (loaded!=197 || visible!=49) throw std::runtime_error("Source visibility mismatch");
         printf("Forest %zu trees, mined (%d,%d,%d) slot %d, %d cells retained\n",before.size(),t.X,t.Y,t.Z,t.Slot,after[i].Cells);
+        // The packaged prefab scene includes the carved bridge basin.
+        act(SdfAction::Workshop);
+        checkCastleJoins(s);
+        // Remove one quarter of the two-block-wide oak. A longitudinal
+        // face must keep the same UV at each height along the same fibre.
+        if (auto e=SdfBuild(s,-1,-5,&tile)) throw std::runtime_error(e);
+        cmd.Origin[0]=-29.5f; cmd.Origin[1]=52.5f; cmd.Origin[2]=-307;
+        cmd.Direction[1]=0; cmd.Direction[2]=1;
+        act(SdfAction::Mine);
+        if (auto e=SdfBuild(s,-1,-5,&tile)) throw std::runtime_error(e);
+        if (auto e=SdfForest(s,-1,-5,&trees,&count)) throw std::runtime_error(e);
+        int splits=0;
+        for (int j=0;j<count;++j) if (trees[j].X==-30 && trees[j].Z==-300) {
+            const auto& mesh=trees[j].Near;
+            for (int n=0;n<mesh.IndexCount;++n) {
+                const auto& a=mesh.Vertices[mesh.Indices[n]];
+                if (a.Layers[2]!=3 || a.Layers[0]<4 || a.Layers[0]>5) continue;
+                const auto& b=mesh.Vertices[mesh.Indices[n-n%3+(n+1)%3]];
+                if (a.Position[0]!=b.Position[0] || a.Position[2]!=b.Position[2] ||
+                    a.Position[1]==b.Position[1]) continue;
+                if (a.UV[0]!=b.UV[0] || a.UV[1]!=b.UV[1])
+                    throw std::runtime_error("End grain repeated along split wood");
+                ++splits;
+            }
+        }
+        if (!splits) throw std::runtime_error("Missing longitudinal cut on large oak");
+        printf("Continuous grain on %d vertical split edges\n",splits);
         return;
     }
     throw std::runtime_error("No mineable tree");
@@ -361,6 +496,22 @@ static void checkLight()
     if(b.cells[i].torch || b.cells[i+13].torch!=13) throw std::runtime_error("Torch removal failed");
     f.change({2,0},nullptr); verify();
     if(row[3].cells[i].torch) throw std::runtime_error("Unloaded light leak");
+    // Open the end of a roofed passage at a chunk boundary. Direct sky
+    // can enter but diffuse torch fill must not wrap onto the outer face.
+    auto& outside=row[3];
+    std::fill_n(outside.roof,256,0);
+    std::fill_n(outside.blocked,Brick::Count,0);
+    f.sources={{46,8,8}};
+    f.change({2,0},&b);
+    f.change({3,0},&outside);
+    verify();
+    if(b.cells[i+15].torch!=12 || !b.cells[i+15].sky || outside.cells[i].torch)
+        throw std::runtime_error("Cave fill crossed the entrance");
+    f.sources={{48,8,8}};
+    f.change({2,0},&b);
+    f.change({3,0},&outside);
+    verify();
+    if(outside.cells[i+1].torch!=12) throw std::runtime_error("Outdoor torch lost its fill");
     puts("Incremental sky and torch channels match full refill");
 }
 
@@ -401,11 +552,16 @@ int main()
     // Replay the packaged camera path against the serial CPU generator and
     // mesher, including the dense forest and both alpine neighbors.
     constexpr int trace[][2] = {{-1,-5},{0,-5},{-1,-6},{0,-6},{-1,-4},{-2,-5},
-                                 {0,-4},{-2,-6},{-2,-4},{1,-5},{1,-6},{1,-4}};
+                                 {0,-4},{-2,-6},{-2,-4},{1,-5},{1,-6},{1,-4},{-1,-7}};
     for (auto& [x,z] : trace)
     {
         if (auto error = SdfBuild(gpu,x,z,&a)) { puts(error); return 10; }
         if (auto error = SdfBuild(cpu,x,z,&b)) { puts(error); return 11; }
+        if (x==-1 && (z==-6 || z==-7))
+        {
+            try { checkMountain(a,z); }
+            catch (const std::exception& e) { puts(e.what()); return 19; }
+        }
         if (!identical(a,b))
         {
             printf("Parallel mesh mismatch at %d,%d\n",x,z);
@@ -428,7 +584,7 @@ int main()
         }
         if (v!=b.VertexCount || i!=b.IndexCount) return 18;
     }
-    puts("All 12 streamed tile vertex and index buffers match the serial CPU oracle");
+    puts("All streamed tile vertex and index buffers match the serial CPU oracle");
     try { checkEditing(gpu); checkCaveMesh(gpu); auto* forest=SdfCreate(0); checkForest(forest); SdfDestroy(forest); }
     catch (const std::exception& e) { puts(e.what()); return 13; }
     SdfDestroy(cpu);

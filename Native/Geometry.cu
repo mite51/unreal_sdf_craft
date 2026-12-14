@@ -15,7 +15,7 @@
 #define TERRAIN_RESIDENT_RUNTIME 1
 #define HD __host__ __device__
 #define SINK_HD __device__
-#include "terrain_bench_core.inl"
+#include "RuntimeColumns.inl"
 
 // D3D12 and Win32 stay in the C++ translation unit.
 struct SharedSlot;
