@@ -1,0 +1,47 @@
+{
+  "Direct": {
+    "returnMiB": [
+      2194,
+      2351,
+      2501
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 61,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  },
+  "Host": {
+    "returnMiB": [
+      2596,
+      2820,
+      3043
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 0,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  },
+  "Recovery": {
+    "returnMiB": [
+      2168,
+      2319,
+      2471
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 61,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  }
+}

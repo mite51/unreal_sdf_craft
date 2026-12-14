@@ -1,0 +1,80 @@
+Workshop PrefabsV1, process 50956
+Fresh hillside at X=45.500 Y=-313.500 Z=85.000
+Unpainted terrace at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.23732m collision 1.24998m material 10 finish 0
+Load dusk save at X=16.000 Y=-296.000 Z=51.500
+west at X=-0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82384m material 2 finish 0
+east at X=0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82465m material 2 finish 0
+mine at X=2.500 Y=-306.500 Z=65.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 18.00930m collision 18.01498m material 2 finish 1
+terrace_west at X=15.500 Y=-296.000 Z=52.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.74907m collision 1.74997m material 10 finish 1
+terrace_east at X=16.500 Y=-296.000 Z=52.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.74907m collision 1.74998m material 10 finish 1
+terrace at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.23732m collision 1.24998m material 10 finish 1
+arch at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=-1.000 Z=0.000 pick 6.55078m collision 6.55003m material 9 finish 0
+shaft at X=16.500 Y=-301.500 Z=52.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 4.34367m collision 4.35579m material 7 finish 0
+bridge at X=-5.500 Y=-324.800 Z=55.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 2.31266m collision 2.31440m material 10 finish 3
+tunnel at X=11.000 Y=-301.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.71408m collision 1.71327m material 2 finish 0
+torch_support at X=11.000 Y=-301.000 Z=51.500
+Ray X=1.000 Y=0.000 Z=0.000 pick 1.87844m collision 1.87712m material 9 finish 0
+Torch power 13, mounted 2
+dry_tunnel_roof at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 1.35083m collision 1.34503m material 3 finish 0
+dry_tunnel_floor at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.35083m collision 1.34556m material 3 finish 0
+bore_support at X=-37.000 Y=-215.000 Z=42.000
+Ray X=1.000 Y=0.000 Z=0.000 pick 1.35083m collision 1.34513m material 3 finish 0
+Connected basins at X=-43.000 Y=-223.000 Z=42.400
+Dusk clock at X=16.000 Y=-296.000 Z=51.500
+Damaged tree at X=45.000 Y=-314.000 Z=50.000
+Intact neighbor at X=36.000 Y=-320.000 Z=50.000
+Fly east until workshop evicted at X=16.000 Y=-296.000 Z=51.500
+Return to workshop at X=16.000 Y=-296.000 Z=51.500
+west at X=-0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82384m material 2 finish 0
+east at X=0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82465m material 2 finish 0
+mine at X=2.500 Y=-306.500 Z=65.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 18.00930m collision 18.01498m material 2 finish 1
+terrace_west at X=15.500 Y=-296.000 Z=52.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.74907m collision 1.74997m material 10 finish 1
+terrace_east at X=16.500 Y=-296.000 Z=52.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.74907m collision 1.74998m material 10 finish 1
+terrace at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.23732m collision 1.24998m material 10 finish 1
+arch at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=-1.000 Z=0.000 pick 6.55078m collision 6.55003m material 9 finish 0
+shaft at X=16.500 Y=-301.500 Z=52.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 4.34367m collision 4.35579m material 7 finish 0
+bridge at X=-5.500 Y=-324.800 Z=55.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 2.31266m collision 2.31440m material 10 finish 3
+tunnel at X=11.000 Y=-301.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.71408m collision 1.71327m material 2 finish 0
+torch_support at X=11.000 Y=-301.000 Z=51.500
+Ray X=1.000 Y=0.000 Z=0.000 pick 1.87844m collision 1.87712m material 9 finish 0
+Torch power 13, mounted 2
+dry_tunnel_roof at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 1.35083m collision 1.34503m material 3 finish 0
+dry_tunnel_floor at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.35083m collision 1.34556m material 3 finish 0
+bore_support at X=-37.000 Y=-215.000 Z=42.000
+Ray X=1.000 Y=0.000 Z=0.000 pick 1.35083m collision 1.34513m material 3 finish 0
+Connected basins at X=-43.000 Y=-223.000 Z=42.400
+Dusk clock at X=16.000 Y=-296.000 Z=51.500
+Damaged tree at X=45.000 Y=-314.000 Z=50.000
+Intact neighbor at X=36.000 Y=-320.000 Z=50.000
+Workshop at X=22.200 Y=-288.000 Z=57.400
+Tunnel at X=11.000 Y=-303.400 Z=51.400
+Bridge at X=2.000 Y=-311.000 Z=55.000
+Watchtower at X=4.500 Y=-311.500 Z=59.500
+Cove at X=-40.000 Y=-214.000 Z=51.000
+DryTunnel at X=-39.500 Y=-215.000 Z=42.100
+PASS

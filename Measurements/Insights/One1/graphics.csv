@@ -1,0 +1,12 @@
+timer,calls,mean_ms,p95_ms,max_ms
+BasePass,133,0.6494,0.9316,1.8382
+DiffuseIndirectAndAO,268,0.5749,1.3639,2.4596
+Frame,135,7.26926,12.245,13.1363
+LumenReflections,134,0.15061,0.1936,1.4162
+PostProcessing,134,0.36636,0.4977,1.9015
+RayTracingGeometry,134,0.04462,0.2649,1.4729
+RayTracingScene,134,0.22209,0.7353,1.7055
+RenderDeferredLighting,268,0.79097,1.5115,3.6741
+SceneRender,135,7.16077,12.0364,13.0664
+ShadowDepths,134,1.11461,2.0696,2.7999
+VolumetricCloudShadow,134,0.23413,0.8296,1.1189

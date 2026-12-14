@@ -1,0 +1,8 @@
+group,samplesPerMode,previousMedian_total_ms,previousMean_total_ms,previousMedian_adaptive_ms,previousMean_adaptive_ms,previousMedian_kernel_ms,previousMean_kernel_ms,optimizedMedian_total_ms,optimizedMean_total_ms,optimizedMedian_adaptive_ms,optimizedMean_adaptive_ms,optimizedMedian_kernel_ms,optimizedMean_kernel_ms
+All,52,58.715,82.674,12.182,45.078,0.0,30.3,60.97,82.49,12.599,42.913,0.0,28.163
+History,28,45.931,46.548,8.683,9.119,0.0,0.0,46.466,48.118,9.376,9.329,0.0,0.0
+Fresh,24,110.827,124.822,77.764,87.03,61.206,65.649,115.753,122.59,72.572,82.095,56.523,61.019
+Mine and place,12,106.112,110.993,66.803,70.897,34.086,34.624,111.588,111.522,66.243,69.165,33.358,33.844
+Cut and add,12,150.57,138.65,109.925,103.163,98.882,96.674,145.084,133.659,104.982,95.025,88.705,88.194
+Cut,8,129.073,131.25,94.328,95.964,94.991,94.959,127.928,125.741,88.656,88.273,87.095,86.963
+Add,4,154.368,153.449,118.749,117.56,99.591,100.103,149.621,149.494,108.227,108.53,92.752,90.656

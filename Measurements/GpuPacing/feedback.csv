@@ -1,0 +1,5 @@
+height,schedule,zero_target_frames,partial_target_frames,full_target_frames,rounds,rounds_in_zero_delay_samples,rounds_in_partial_or_mixed_samples,rounds_in_full_delay_samples
+1440,Before,0,0,1206,856,0,0,856
+1440,After,662,314,179,856,259,225,372
+1080,Before,0,0,1359,856,0,0,856
+1080,After,994,205,36,856,470,310,76

@@ -1,0 +1,5 @@
+"from","to","samples","meanAbsoluteChannelDelta","pixelsOverTen"
+"After3","After4","147456","0.5274364330150463","741"
+"Before3","Before4","147456","0.5743769892939815","814"
+"After3","Before3","147456","0.5831457067418981","775"
+"After4","Before4","147456","0.34544994212962965","139"

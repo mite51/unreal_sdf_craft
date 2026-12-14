@@ -1,0 +1,29 @@
+Test project C:/Dev/GitDev/minecraft_sdf/build
+      Start  1: TreePrefabCudaParity
+ 1/12 Test  #1: TreePrefabCudaParity .................   Passed    0.30 sec
+      Start  2: TreePrefabLibrary
+ 2/12 Test  #2: TreePrefabLibrary ....................   Passed    0.10 sec
+      Start  3: TreePrefabRecipe
+ 3/12 Test  #3: TreePrefabRecipe .....................   Passed    0.06 sec
+      Start  4: SourceGenerationParity
+ 4/12 Test  #4: SourceGenerationParity ...............   Passed    1.37 sec
+      Start  5: PrefabForestPlacementAndEdits
+ 5/12 Test  #5: PrefabForestPlacementAndEdits ........   Passed    0.67 sec
+      Start  6: ResidentTerrainParity
+ 6/12 Test  #6: ResidentTerrainParity ................   Passed    8.02 sec
+      Start  7: ResidentTerrainNegativeCoordinates
+ 7/12 Test  #7: ResidentTerrainNegativeCoordinates ...   Passed    7.26 sec
+      Start  8: ResidentTerrainMountainMining
+ 8/12 Test  #8: ResidentTerrainMountainMining ........   Passed    7.41 sec
+      Start  9: ResidentTerrainCacheGrowth
+ 9/12 Test  #9: ResidentTerrainCacheGrowth ...........   Passed    7.12 sec
+      Start 10: ResidentTerrainStreamingSmoke
+10/12 Test #10: ResidentTerrainStreamingSmoke ........   Passed    2.39 sec
+      Start 11: TerrainMesherProductionOracle
+11/12 Test #11: TerrainMesherProductionOracle ........   Passed    1.50 sec
+      Start 12: SDFWorldAndGPU
+12/12 Test #12: SDFWorldAndGPU .......................   Passed    3.18 sec
+
+100% tests passed out of 12
+
+Total Test time (real) =  39.40 sec

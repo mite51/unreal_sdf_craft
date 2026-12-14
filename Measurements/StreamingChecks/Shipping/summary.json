@@ -1,0 +1,82 @@
+{
+  "Direct": {
+    "returnMiB": [
+      1761,
+      1820,
+      1876
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 61,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  },
+  "Hardware": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 328,
+    "images": 37
+  },
+  "Host": {
+    "returnMiB": [
+      2025,
+      2081,
+      2140
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 0,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  },
+  "Match": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 486,
+    "images": 9
+  },
+  "Raster": {
+    "mode": "Raster",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 0,
+    "images": 37
+  },
+  "Recovery": {
+    "returnMiB": [
+      1803,
+      1861,
+      1914
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 61,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  },
+  "Reference": {
+    "mode": "Hardware",
+    "queries": 0,
+    "tileQueries": 0,
+    "traceMeshes": 328,
+    "images": 37
+  },
+  "Software": {
+    "mode": "Software",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 0,
+    "images": 37
+  }
+}

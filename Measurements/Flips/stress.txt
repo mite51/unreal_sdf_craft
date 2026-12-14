@@ -1,0 +1,1 @@
+65544 comparisons, 19182 positive gains, 7583 blocked diagonals

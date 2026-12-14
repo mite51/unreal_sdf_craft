@@ -1,0 +1,24 @@
+1/5 Testing: CudaD3D12TerrainTransfer
+tile 0 slot 0 ready 1 columns ffff all ffff bytes 1269760
+tile 1 slot 1 ready 1 columns ffff all ffff bytes 1269760
+tile 2 slot 2 ready 1 columns ffff all ffff bytes 1269760
+tile 3 slot 0 ready 3 columns ffff all ffff bytes 1269760
+tile 4 slot 1 ready 3 columns ffff all ffff bytes 1269760
+tile 5 slot 2 ready 3 columns ffff all ffff bytes 1269760
+tile 6 slot 0 ready 1 columns fff7 all ffff bytes 3728808
+tile 7 slot 1 ready 1 columns ffcc all ffff bytes 14965124
+tile 8 slot 2 ready 5 columns 0101 all 0101 bytes 158720
+Test time =   1.93 sec
+Test Passed.
+2/5 Testing: StreamingTileParity
+Test time =   3.40 sec
+Test Passed.
+3/5 Testing: TerrainMesherProductionOracle
+Test time =   1.50 sec
+Test Passed.
+4/5 Testing: SDFWorldAndGPU
+Test time =   3.24 sec
+Test Passed.
+5/5 Testing: CpuMeshAndCoordinates
+Test time =   0.03 sec
+Test Passed.

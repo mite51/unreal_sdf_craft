@@ -1,0 +1,3 @@
+edit_fps,max_fps,mode,runs,source_ms,forest_ms,adaptive_ms,collision_ms,fence_ms,history_fence_ms,frames,limited,median,p95,p99,worst,over_10,over_120hz,fresh_frame_count,fresh_gpu_samples,fresh_gpu_median,fresh_gpu_p95,fresh_gpu_p99,fresh_round_waits,requested_ms
+128,0,Before,4,85.28562,679.905,60.79563,83.45675,99.25246,47.83246,493,198,5.86,8.358,9.716,10.209,2,25,311,311,5.004,8.339,9.638,29.0,27.0
+128,0,After,4,84.56172,659.1625,59.63425,82.51504,99.42721,49.68436,473,186,6.12,8.955,10.734,11.591,6,37,292,292,4.999,9.137,10.688,41.0,38.0

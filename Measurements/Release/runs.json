@@ -1,0 +1,36 @@
+{
+  "Empty": [
+    "Measurements/20261212-200830-886"
+  ],
+  "Stream": [
+    "Measurements/20261212-200836-184"
+  ],
+  "Edit": [
+    "EditTests/20261212-200842-132"
+  ],
+  "Water": [
+    "Views/20261212-200849-102"
+  ],
+  "Lighting": [
+    "Lighting/20261212-200903-234"
+  ],
+  "StreamRepeat": [
+    "Measurements/20261212-200943-554"
+  ],
+  "Arrival": [
+    "Arrival/20261212-200948-566",
+    "Arrival/20261212-200951-534"
+  ],
+  "Replay1080": [
+    "EditTests/20261212-200954-332"
+  ],
+  "Replay1440": [
+    "EditTests/20261212-201008-509"
+  ],
+  "Views": [
+    "Views/20261212-201022-941"
+  ],
+  "LightingRepeat": [
+    "Lighting/20261212-201037-932"
+  ]
+}

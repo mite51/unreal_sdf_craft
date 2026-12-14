@@ -1,0 +1,1 @@
+site field 26, 369 instances, 64 variants, 6 private meshes, 70 fields, 11436108 resident mip bytes, 0 ray tracing meshes

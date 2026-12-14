@@ -1,0 +1,9 @@
+{
+  "mode": "Software",
+  "readyMs": 1488.52,
+  "terrainProxiesSubmitted": 0,
+  "medianMs": 4.1102,
+  "p95Ms": 5.799,
+  "editMedianMs": 279.8065,
+  "samplePeakMiB": 2348.3
+}

@@ -1,0 +1,436 @@
+#include "SdfNative.h"
+#include <cstdio>
+#include <chrono>
+#include <fstream>
+#include <sstream>
+#include <vector>
+#include <cstring>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <filesystem>
+#include <stdexcept>
+
+// Rasterize the workshop from above at 10 cm spacing. Ignore tree cover,
+// so it cannot mask a missing terrain partition or a gap at x=16.
+static void checkWorkshopCoverage(const SdfTileView& view)
+{
+    constexpr int size=160;
+    std::array<float,size*size> heights{};
+    for (int i=0; i<view.IndexCount; i+=3)
+    {
+        const auto& a=view.Vertices[view.Indices[i]];
+        if (a.Layers[1]==8) continue;
+        const auto* p=a.Position;
+        const auto* q=view.Vertices[view.Indices[i+1]].Position;
+        const auto* r=view.Vertices[view.Indices[i+2]].Position;
+        const float dx=q[0]-p[0], dz=q[2]-p[2], ex=r[0]-p[0], ez=r[2]-p[2];
+        const float det=dx*ez-dz*ex;
+        if (std::abs(det)<1.e-9f) continue;
+        const int xmin=std::max(0,int((std::min({p[0],q[0],r[0]})-8)*10));
+        const int zmin=std::max(0,int((std::min({p[2],q[2],r[2]})-16)*10));
+        const int xmax=std::min(size-1,int((std::max({p[0],q[0],r[0]})-8)*10));
+        const int zmax=std::min(size-1,int((std::max({p[2],q[2],r[2]})-16)*10));
+        for (int z=zmin; z<=zmax; ++z) for (int x=xmin; x<=xmax; ++x)
+        {
+            const float u=8+(x+.5f)/10-p[0], v=16+(z+.5f)/10-p[2];
+            const float b=(u*ez-v*ex)/det, c=(v*dx-u*dz)/det;
+            if (b<-.0001f || c<-.0001f || b+c>1.0001f) continue;
+            auto& h=heights[z*size+x];
+            h=std::max(h,p[1]+b*(q[1]-p[1])+c*(r[1]-p[1]));
+        }
+    }
+    const auto gaps=std::count(heights.begin(),heights.end(),0.f);
+    printf("Workshop uncovered=%d of %d, ground at original camera=%.3f\n",int(gaps),size*size,heights[135*size+125]);
+    printf("New camera ground %.3f\n",heights[159*size+142]);
+    if (gaps) throw std::runtime_error("Workshop coverage incomplete");
+}
+
+void compareScene(SdfSession* session, const std::filesystem::path& file);
+
+static void checkEditing(SdfSession* session)
+{
+    const auto file = std::filesystem::absolute("edit-test-v3.sdf");
+    SdfCommand cmd{};
+    cmd.File = file.c_str();
+    cmd.TileCount = 2;
+    cmd.TileX[0] = -1;
+    cmd.TileZ[0] = cmd.TileZ[1] = -5;
+    cmd.Origin[0] = .05f;
+    cmd.Origin[1] = 115;
+    cmd.Origin[2] = -306.5f;
+    cmd.Direction[1] = -1;
+    SdfResult result{};
+    auto act = [&](SdfAction action)
+    {
+        cmd.Action = action;
+        if (!SdfEdit(session,&cmd,&result)) throw std::runtime_error(result.Message);
+        printf("action=%d floor=%.1f hit=%.3f dirty=%d primitives=%d voxels=%d\n",
+            int(action),result.Floor,result.Hit[1],result.DirtyMask,result.PrimitiveCount,result.VoxelCount);
+        return result;
+    };
+    auto rebuild = [&]()
+    {
+        for (int x : {-1,0})
+        {
+            SdfTileView view{};
+            if (auto e=SdfBuild(session,x,-5,&view)) throw std::runtime_error(e);
+            if (x==0) checkWorkshopCoverage(view);
+            for (int i=0; i<view.IndexCount; ++i)
+                if (view.Indices[i]>=unsigned(view.VertexCount)) throw std::runtime_error("Invalid adaptive index");
+        }
+    };
+    using A = SdfAction;
+    const int count = act(A::Workshop).PrimitiveCount;
+    rebuild();
+    const float original = act(A::Pick).Hit[1];
+    cmd.Hour=17.75f;
+    cmd.Paused=true;
+    if (act(A::Torch).LampCount!=1 || act(A::Save).LampCount!=1 ||
+        act(A::Mine).LampCount!=0 || act(A::Undo).LampCount!=1 ||
+        act(A::Torch).LampCount!=0) throw std::runtime_error("Torch support or undo failed");
+    cmd.Hour=5; cmd.Paused=false;
+    auto loadedLights=act(A::Load);
+    if (loadedLights.LampCount!=1 || !loadedLights.Paused || loadedLights.Hour!=17.75f ||
+        act(A::Undo).LampCount!=0 || act(A::Redo).LampCount!=1 || act(A::Torch).LampCount!=0)
+        throw std::runtime_error("Lighting persistence failed");
+    if (act(A::Mine).VoxelCount != 1) throw std::runtime_error("Mine failed");
+    if (act(A::Pick).Hit[1] >= original-.02f) throw std::runtime_error("Voxel still filled");
+    act(A::Undo);
+    if (std::abs(act(A::Pick).Hit[1]-original)>.02f) throw std::runtime_error("Undo failed");
+    auto cut = act(A::Cut);
+    if (cut.DirtyMask != 3 || cut.PrimitiveCount != count+1) throw std::runtime_error("Seam invalidation failed");
+    for (int t=0;t<2;++t)
+    {
+        SdfTileView stats{}, parts[16]{};
+        if (auto e=SdfBuildParts(session,t-1,-5,cut.Chunks[t],&stats,parts)) throw std::runtime_error(e);
+        printf("mask=%x adaptive=%d mesh=%.2f kernel=%.2f\n",cut.Chunks[t],stats.AdaptiveCount,stats.MeshMs,stats.KernelMs);
+        if (!stats.AdaptiveCount || stats.AdaptiveCount>2) throw std::runtime_error("Unexpected adaptive work");
+        for (int n=0;n<16;++n)
+        {
+            auto& v=parts[n];
+            if (bool(v.IndexCount)!=bool(cut.Chunks[t] & (1<<n))) throw std::runtime_error("Wrong subset");
+            for (int i=0;i<v.IndexCount;++i)
+                if (v.Indices[i]>=unsigned(v.VertexCount)) throw std::runtime_error("Bad local index");
+        }
+    }
+    rebuild();
+    const float carved = act(A::Pick).Hit[1];
+    if (carved > original-.4f) throw std::runtime_error("Cut failed");
+    act(A::Save);
+    act(A::Save);
+    if (act(A::Load).DirtyMask) throw std::runtime_error("Unchanged save invalidated geometry");
+    act(A::Undo);
+    auto undo=act(A::Undo);
+    if (undo.Chunks[0]!=cut.Chunks[0] || undo.Chunks[1]!=cut.Chunks[1])
+        throw std::runtime_error("Undo invalidated unrelated chunks");
+    if (std::abs(act(A::Pick).Hit[1]-original)>.02f) throw std::runtime_error("Cut undo failed");
+    act(A::Redo);
+    if (std::abs(act(A::Pick).Hit[1]-carved)>.02f) throw std::runtime_error("Redo failed");
+    act(A::Add);
+    const float added=act(A::Pick).Hit[1];
+    if (added<carved+.5f) throw std::runtime_error("Refill failed");
+    act(A::Raise);
+    if (act(A::Pick).Hit[1]<added+.20f) throw std::runtime_error("Raise failed");
+    act(A::Lower);
+    act(A::Grow);
+    act(A::Shrink);
+    act(A::Rotate);
+    act(A::Tilt);
+    act(A::Paint);
+    if (act(A::Load).PrimitiveCount!=count+1) throw std::runtime_error("Save count changed");
+    rebuild();
+    if (std::abs(act(A::Pick).Hit[1]-carved)>.02f) throw std::runtime_error("Reload failed");
+    compareScene(session,file);
+    cmd.Origin[0] = 32.05f;
+    const float start = act(A::Pick).Hit[1];
+    const float snapped = act(A::PreviewCut).Hit[0];
+    if (std::round(snapped*4)!=snapped*4) throw std::runtime_error("Preview off grid");
+    if (act(A::Cut).DirtyMask!=2) throw std::runtime_error("Internal border invalidation failed");
+    rebuild();
+    for (float x : {31.95f,32.05f})
+    {
+        cmd.Origin[0]=x;
+        if (act(A::Pick).Hit[1] > start-.4f) throw std::runtime_error("Internal border cut failed");
+    }
+}
+
+static std::array<float,65> edge(const SdfTileView& tile, float x)
+{
+    std::array<float,65> heights{};
+    for (int i=0; i<tile.VertexCount; ++i)
+    {
+        const auto& v = tile.Vertices[i];
+        if (v.Layers[1] == 8 || v.Position[0] != x) continue;
+        int z = int(v.Position[2]);
+        if (z >= 0 && z <= 64 && float(z) == v.Position[2])
+            heights[z] = std::max(heights[z], v.Position[1]);
+    }
+    return heights;
+}
+
+static bool identical(const SdfTileView& a, const SdfTileView& b)
+{
+    return a.VertexCount == b.VertexCount && a.IndexCount == b.IndexCount &&
+        std::memcmp(a.Vertices,b.Vertices,a.VertexCount*sizeof(SdfVertex)) == 0 &&
+        std::memcmp(a.Indices,b.Indices,a.IndexCount*sizeof(uint32_t)) == 0;
+}
+
+static void checkForest(SdfSession* s)
+{
+    const SdfTree* trees=nullptr;
+    int count=0;
+    auto start=std::chrono::steady_clock::now();
+    if (auto e=SdfCatalog(s,&trees,&count)) throw std::runtime_error(e);
+    printf("Catalog %d in %.2f ms\n",count,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
+    if (count!=115) throw std::runtime_error("Incomplete catalog");
+    int64_t detailed=0,distant=0;
+    for (int i=0;i<count;++i)
+    {
+        auto& t=trees[i];
+        detailed+=t.Near.IndexCount/3;
+        distant+=t.Far.IndexCount/3;
+        if (!t.Cells || !t.Far.IndexCount || t.Far.IndexCount>t.Near.IndexCount) throw std::runtime_error("Invalid prefab");
+    }
+    printf("Catalog triangles %lld near, %lld distant\n",(long long)detailed,(long long)distant);
+    if (distant>=detailed) throw std::runtime_error("No forest LOD reduction");
+    SdfTileView tile{};
+    if (auto e=SdfBuild(s,0,-5,&tile)) throw std::runtime_error(e);
+    if (tile.TreeVertices) throw std::runtime_error("Duplicate procedural mesh");
+    auto snapshot=[&]()
+    {
+        if (auto e=SdfForest(s,0,-5,&trees,&count)) throw std::runtime_error(e);
+        std::vector<SdfTree> result(trees,trees+count);
+        return result;
+    };
+    auto before=snapshot();
+    SdfCommand cmd{};
+    auto path=std::filesystem::absolute("forest-v4.sdf");
+    cmd.File=path.c_str();
+    cmd.Direction[1]=-1;
+    auto act=[&](SdfAction a)
+    {
+        SdfResult r{};
+        cmd.Action=a;
+        if (!SdfEdit(s,&cmd,&r)) throw std::runtime_error(r.Message);
+    };
+    for (size_t i=0;i<before.size();++i)
+    {
+        auto& t=before[i];
+        if (t.X<3 || t.X>60 || t.Z<-317 || t.Z>-260 || t.Height<4) continue;
+        cmd.Origin[0]=t.X+.5f; cmd.Origin[1]=float(t.Y+35); cmd.Origin[2]=t.Z+.5f;
+        act(SdfAction::Mine);
+        auto after=snapshot();
+        if (!after[i].Damage) { act(SdfAction::Undo); continue; }
+        if (after[i].Cells!=t.Cells-1 || !after[i].Near.IndexCount) throw std::runtime_error("Damage mismatch");
+        for (size_t j=0;j<before.size();++j)
+            if (j!=i && after[j].Damage) throw std::runtime_error("Unrelated tree changed");
+        act(SdfAction::Save);
+        act(SdfAction::Undo);
+        if (snapshot()[i].Damage) throw std::runtime_error("Tree undo failed");
+        act(SdfAction::Load);
+        if (snapshot()[i].Damage!=after[i].Damage) throw std::runtime_error("Tree load failed");
+        std::ifstream saved(path);
+        std::string line;
+        auto legacy=std::filesystem::absolute("forest-v3.sdf");
+        std::ofstream older(legacy);
+        bool voxel=false;
+        while (std::getline(saved,line))
+        {
+            if (voxel && (line.empty() || line.rfind("LIGHTING ",0)==0)) break;
+            if (line=="MINECRAFTSDF 4") line="MINECRAFTSDF 3";
+            if (voxel)
+            {
+                std::istringstream row(line);
+                int x,y,z,mat,afterId,owner;
+                if (!(row>>x>>y>>z>>mat>>afterId>>owner) || !owner) throw std::runtime_error("Missing mined owner");
+                older<<x<<" "<<y<<" "<<z<<" "<<mat<<" "<<afterId<<"\n";
+            }
+            else older<<line<<"\n";
+            if (line=="VOXELS 1") voxel=true;
+        }
+        older.close();
+        cmd.File=legacy.c_str();
+        act(SdfAction::Load);
+        if (!voxel || snapshot()[i].Damage!=after[i].Damage) throw std::runtime_error("v3 recovery failed");
+        // An old procedural world remains loadable via SdfProcedural, but must
+        // never be replayed silently on a different arrangement of trees.
+        const auto oldSlot=std::filesystem::absolute("edit-test-v3.sdf");
+        cmd.File=oldSlot.c_str();
+        cmd.Action=SdfAction::Load;
+        SdfResult rejected{};
+        if (SdfEdit(s,&cmd,&rejected) || snapshot()[i].Damage!=after[i].Damage)
+            throw std::runtime_error("Layout mismatch changed the forest");
+        SdfTree sample{};
+        auto out=std::filesystem::absolute("lab.treebake");
+        if (auto e=SdfRecipe(s,10,137,out.c_str(),&sample)) throw std::runtime_error(e);
+        const SdfGuide* lines=nullptr;
+        float biome[4]{};
+        if (SdfGuides(s,&lines,t.X,t.Z,biome)<=0 || !sample.Cells || !std::filesystem::file_size(out))
+            throw std::runtime_error("Tree Lab preview failed");
+        int visible=0, loaded=0;
+        for (int x=-2;x<=2;++x) for (int z=-7;z<=-3;++z)
+        {
+            uint16_t mask=0;
+            for (int n=0;n<16;++n)
+            {
+                const int dx=x*4+n%4-1,dz=z*4+n/4+19;
+                if (dx*dx+dz*dz<=64) { mask|=1<<n; ++loaded; }
+            }
+            if (!mask) continue;
+            SdfTileView parts[16]{};
+            if (auto e=SdfBuildParts(s,x,z,mask,&tile,parts)) throw std::runtime_error(e);
+            visible+=SdfVisibleChunks(s,x,z);
+        }
+        printf("Hillside radius 8 %d sources, %d visible with trees\n",loaded,visible);
+        if (loaded!=197 || visible!=49) throw std::runtime_error("Source visibility mismatch");
+        printf("Forest %zu trees, mined (%d,%d,%d) slot %d, %d cells retained\n",before.size(),t.X,t.Y,t.Z,t.Slot,after[i].Cells);
+        return;
+    }
+    throw std::runtime_error("No mineable tree");
+}
+
+#include "LightBricks.h"
+#include "BasinGrid.h"
+
+static void checkBasin()
+{
+    // Thin divider, then a submerged passage, then a sealed divider again.
+    for(int gap:{0,1,0})
+    {
+        BasinGrid g(10,8);
+        float a[]={0,0,12}, b[]={0,8,12}, c[]={10,8,12}, d[]={10,0,12};
+        g.triangle(a,b,c); g.triangle(a,c,d);
+        float low=gap?16.f:12.f;
+        float e[]={3,0,low}, f[]={3,8,low}, h[]={3,0,22}, i[]={3,8,22};
+        g.triangle(e,f,i); g.triangle(e,i,h);
+        g.fill();
+        if(g.wet(1,4)!=bool(gap) || g.wet(6,4,11) || !g.wet(6,4,13) ||
+           g.surface!=(gap?80:56)) throw std::runtime_error("Water connectivity failed");
+    }
+    BasinGrid edge(10,8);
+    edge.open=true;
+    for(int y=0;y<8;y++) edge.exclude(3,y);
+    edge.fill();
+    if(edge.wet(2,4) || edge.surface!=48) throw std::runtime_error("Unloaded boundary leaked");
+    BasinGrid solid(10,8);
+    float a[]={0,0,16}, b[]={10,0,16}, c[]={10,8,16}, d[]={0,8,16};
+    solid.triangle(a,b,c); solid.triangle(a,c,d);
+    solid.fill();
+    if(solid.surface) throw std::runtime_error("Buried spring leaked");
+}
+static void checkLight()
+{
+    using namespace Cave;
+    Field f;
+    std::array<Brick,5> row{};
+    for(int x=0;x<5;x++)
+    {
+        auto& b=row[x];
+        float a[]={0,0,10.2f},c[]={16,16,10.2f},d[]={16,0,10.2f},e[]={0,16,10.2f};
+        b.triangle(a,c,d); b.triangle(a,c,e);
+        f.change({x,0},&b);
+    }
+    auto verify=[&](){
+        f.solve();
+        std::vector<std::vector<Light>> snapshot;
+        for(auto [k,b]:f.live)
+        {
+            snapshot.emplace_back(b->cells,b->cells+Brick::Count);
+            f.dirty.insert(k);
+        }
+        f.solve();
+        int i=0;
+        for(auto [k,b]:f.live) if(std::memcmp(snapshot[i++].data(),b->cells,sizeof b->cells))
+            throw std::runtime_error("Incremental light mismatch");
+    };
+    verify();
+    auto& b=row[2];
+    int i=8*256+8*16;
+    if(b.cells[i].sky) throw std::runtime_error("Sealed roof leak");
+    b.roof[128]=0; b.blocked[i+256]=b.blocked[i+512]=0;
+    f.change({2,0},&b); verify();
+    if(b.cells[i].sky!=15 || row[1].cells[i+15].sky!=14) throw std::runtime_error("Shaft seam failed");
+    b.roof[128]=10; b.blocked[i+256]=16; b.blocked[i+512]=32;
+    float a[]={1.1f,8,0},c[]={1.1f,9,10},d[]={1.1f,8,10},e[]={1.1f,9,0};
+    b.triangle(a,c,d); b.triangle(a,c,e);
+    f.sources={{32,8,8},{45,8,8}};
+    f.change({2,0},&b); verify();
+    if(b.cells[i].sky || b.cells[i+1].torch!=10) throw std::runtime_error("Thin wall or bend failed");
+    f.sources.erase(f.sources.begin()); f.change({2,0},&b); verify();
+    if(b.cells[i].torch || b.cells[i+13].torch!=13) throw std::runtime_error("Torch removal failed");
+    f.change({2,0},nullptr); verify();
+    if(row[3].cells[i].torch) throw std::runtime_error("Unloaded light leak");
+    puts("Incremental sky and torch channels match full refill");
+}
+
+void checkCaveMesh(SdfSession*);
+int main()
+{
+    checkLight();
+    checkBasin();
+    auto* gpu = SdfCreate(0);
+    auto* cpu = SdfCreate(-1);
+    SdfTileView a{}, b{};
+    std::array<float,65> left{};
+    for (auto x : {-1, 0, -1, 10, -1})
+    {
+        if (auto error = SdfBuild(gpu, x, -5, &a)) { puts(error); return 1; }
+        printf("x=%d vertices=%d indices=%d generated=%d resident=%d\n",
+               x,a.VertexCount,a.IndexCount,a.Generated,a.Resident);
+        if (!a.VertexCount || !a.IndexCount || a.IndexCount%3 || a.Resident > 484) return 2;
+        for (int i=0;i<a.IndexCount;++i) if (a.Indices[i] >= unsigned(a.VertexCount)) return 3;
+        if (x == 0 && a.Generated != 24) return 4;
+        if (x == -1 && a.Resident == 60 && a.Generated != 0) return 5;
+        if (x == -1 && a.Resident == 36 && a.Generated != 36) return 6;
+        if (x == -1) left = edge(a,64);
+        if (x == 0)
+        {
+            auto right = edge(a,0);
+            for (int z=0; z<=64; ++z)
+                if (left[z] <= 0 || left[z] != right[z])
+                {
+                    printf("Seam mismatch at z=%d: %f vs %f\n", z, left[z], right[z]);
+                    return 9;
+                }
+        }
+        if (x == 10) continue;
+        if (auto error = SdfBuild(cpu, x, -5, &b)) { puts(error); return 7; }
+        if (!identical(a,b)) return 8;
+    }
+    // Replay the packaged camera path against the serial CPU generator and
+    // mesher, including the dense forest and both alpine neighbors.
+    constexpr int trace[][2] = {{-1,-5},{0,-5},{-1,-6},{0,-6},{-1,-4},{-2,-5},
+                                 {0,-4},{-2,-6},{-2,-4},{1,-5},{1,-6},{1,-4}};
+    for (auto& [x,z] : trace)
+    {
+        if (auto error = SdfBuild(gpu,x,z,&a)) { puts(error); return 10; }
+        if (auto error = SdfBuild(cpu,x,z,&b)) { puts(error); return 11; }
+        if (!identical(a,b))
+        {
+            printf("Parallel mesh mismatch at %d,%d\n",x,z);
+            return 12;
+        }
+        // Compare borrowed partition buffers against a separately built flat
+        // tile, including offsets and local indices on repeated builds.
+        SdfTileView summary{},parts[16]{};
+        if (auto error=SdfBuildParts(gpu,x,z,0xffff,&summary,parts)) { puts(error); return 13; }
+        if (summary.VertexCount!=b.VertexCount || summary.IndexCount!=b.IndexCount ||
+            summary.TreeVertices!=b.TreeVertices || summary.Vertices || summary.Indices) return 14;
+        int v=0,i=0;
+        for (const auto& part:parts)
+        {
+            if (v+part.VertexCount>b.VertexCount || i+part.IndexCount>b.IndexCount) return 15;
+            if (part.VertexCount && std::memcmp(part.Vertices,b.Vertices+v,part.VertexCount*sizeof(SdfVertex))) return 16;
+            for (int j=0;j<part.IndexCount;++j)
+                if (part.Indices[j]>=unsigned(part.VertexCount) || part.Indices[j]+v!=b.Indices[i++]) return 17;
+            v+=part.VertexCount;
+        }
+        if (v!=b.VertexCount || i!=b.IndexCount) return 18;
+    }
+    puts("All 12 streamed tile vertex and index buffers match the serial CPU oracle");
+    try { checkEditing(gpu); checkCaveMesh(gpu); auto* forest=SdfCreate(0); checkForest(forest); SdfDestroy(forest); }
+    catch (const std::exception& e) { puts(e.what()); return 13; }
+    SdfDestroy(cpu);
+    SdfDestroy(gpu);
+}

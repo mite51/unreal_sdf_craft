@@ -1,0 +1,3 @@
+pair_pacing,stream_waits,adaptive_streams,kernels,span_ms,overlap_ms,peak_device_MiB
+0,38,2,1025,76.832373,19.986615,726.451
+1,66,2,1025,82.51173,18.359551,726.455

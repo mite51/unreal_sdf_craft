@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hillside workshop · Save and return</title>
+<style>
+*{box-sizing:border-box}body{margin:2rem auto;max-width:1320px;padding:0 20px;background:#131a1c;color:#eef3ec;font:16px/1.55 system-ui}
+h1{margin:.3rem 0;font-size:clamp(23px,4vw,38px)}p{margin:.4rem 0 1rem;color:#bbcacb}
+nav,.links,header{display:flex;gap:.65rem;flex-wrap:wrap;align-items:center}header{justify-content:space-between}
+button,select{font:inherit;border:1px solid #54656b;border-radius:6px;background:#233237;padding:.3rem .7rem;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#a9e1c0;border-color:#a9e1c0;color:#12322c}
+img{display:block;width:100%;height:auto;margin:1rem 0;border-radius:6px}output,a{color:#a9e1c0}
+small{color:#e7bd7c;letter-spacing:.14em}.links{gap:1rem}#phase{display:flex;gap:.4rem;margin-left:auto}
+</style>
+<small>SDFCRAFT &nbsp; / &nbsp; WORKSHOP AT DUSK</small>
+<header><h1>Save, restart and return</h1><output id="summary"></output></header>
+<p>Both images show 17:45. The second follows a restart, a flight out of the area and a return. Use ← and → to switch images.</p>
+<nav><select id="run" aria-label="Journey"></select><select id="view" aria-label="View"></select>
+<div id="phase"><button id="create">At save</button><button id="reload">After return</button></div></nav>
+<img id="frame" width="1280" height="720" alt="Hillside workshop replay">
+<p><output id="metrics"></output></p>
+<p>The comparisons check targeting, collision, materials, water, light, time and tree state. Image differences are recorded separately. Water motion, torch particles and lighting can vary between frames.</p>
+<nav class="links"><a href="comparison.csv">All probes</a><a href="views.csv">Image differences</a><a id="log">Playthrough log</a><a id="restart">Restart log</a><a href="summary.json">Results</a></nav>
+<script>
+const data={"summary": {"passed": true, "runs": [{"run": 1, "processes": [47708, 33544], "sha256": "1d46b5f70e744fe93d6f2456053296525fbb9dee912842a02f31f5d9b507f791", "probes": 72}, {"run": 2, "processes": [49476, 50956], "sha256": "1d46b5f70e744fe93d6f2456053296525fbb9dee912842a02f31f5d9b507f791", "probes": 72}], "comparisons": 360, "captures": 24, "differences": 0}, "images": [{"run": "Run1", "view": "Workshop", "mean_abs_rgb": "3.5626", "over_32_pct": "0.004"}, {"run": "Run1", "view": "Tunnel", "mean_abs_rgb": "0.3557", "over_32_pct": "0.1127"}, {"run": "Run1", "view": "Bridge", "mean_abs_rgb": "0.8536", "over_32_pct": "0.7316"}, {"run": "Run1", "view": "Watchtower", "mean_abs_rgb": "0.4427", "over_32_pct": "0.2261"}, {"run": "Run1", "view": "Cove", "mean_abs_rgb": "2.4652", "over_32_pct": "2.8506"}, {"run": "Run1", "view": "DryTunnel", "mean_abs_rgb": "0.2993", "over_32_pct": "0.0148"}, {"run": "Run2", "view": "Workshop", "mean_abs_rgb": "3.6344", "over_32_pct": "0.0021"}, {"run": "Run2", "view": "Tunnel", "mean_abs_rgb": "0.3263", "over_32_pct": "0.0887"}, {"run": "Run2", "view": "Bridge", "mean_abs_rgb": "0.8405", "over_32_pct": "0.7253"}, {"run": "Run2", "view": "Watchtower", "mean_abs_rgb": "0.4194", "over_32_pct": "0.2268"}, {"run": "Run2", "view": "Cove", "mean_abs_rgb": "2.4644", "over_32_pct": "2.8393"}, {"run": "Run2", "view": "DryTunnel", "mean_abs_rgb": "0.282", "over_32_pct": "0.012"}], "views": ["Workshop", "Tunnel", "Bridge", "Watchtower", "Cove", "DryTunnel"]}, el=id=>document.getElementById(id);
+el('summary').textContent=data.summary.runs.length+' journeys · '+data.summary.comparisons+' checks · '+data.summary.differences+' outside tolerance';
+for(const r of data.summary.runs)el('run').add(new Option('Run '+r.run,'Run'+r.run));
+for(const v of data.views)el('view').add(new Option(v,v));
+let after=true;
+function draw(){
+ const run=el('run').value,view=el('view').value,phase=after?'Reload':'Create';
+ el('frame').src=run+'/'+phase+'/'+view+'.png';
+ el('frame').alt=view+(after?' after return':' at save');
+ el('create').setAttribute('aria-pressed',!after);
+ el('reload').setAttribute('aria-pressed',after);
+ el('log').href=run+'/Create/result.txt';
+ el('restart').href=run+'/Reload/result.txt';
+ const r=data.images.find(r=>r.run===run&&r.view===view);
+ if(r)el('metrics').textContent='Mean absolute channel difference '+r.mean_abs_rgb+' / 255 · '+r.over_32_pct+'% of pixels differ by more than 32 levels on average';
+}
+el('create').onclick=()=>{after=false;draw()};
+el('reload').onclick=()=>{after=true;draw()};
+el('run').onchange=el('view').onchange=draw;
+document.onkeydown=e=>{
+ if(e.altKey||e.metaKey||e.ctrlKey||e.target.tagName==='SELECT')return;
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();after=e.key==='ArrowRight';draw()}
+};
+draw();
+</script></html>

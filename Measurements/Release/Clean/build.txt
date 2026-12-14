@@ -1,0 +1,7 @@
+1/4 Test #1: StreamingTileParity ..............   Passed    5.08 sec
+2/4 Test #2: TerrainMesherProductionOracle ....   Passed    2.23 sec
+3/4 Test #3: SDFWorldAndGPU ...................   Passed    4.53 sec
+4/4 Test #4: CpuMeshAndCoordinates ............   Passed    0.67 sec
+100% tests passed out of 4
+BUILD SUCCESSFUL
+AutomationTool exiting with ExitCode=0 (Success)

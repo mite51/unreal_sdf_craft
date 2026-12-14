@@ -1,0 +1,2 @@
+Load isolated workshop journey at X=16.000 Y=-296.000 Z=51.500
+PASS

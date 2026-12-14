@@ -1,0 +1,11 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "0.1",
+    "FriendlyName": "SDF Terrain",
+    "Plugins": [{"Name":"Niagara","Enabled":true}],
+    "Modules": [
+        {"Name":"SdfTerrain","Type":"Runtime","LoadingPhase":"Default","PlatformAllowList":["Win64"]},
+        {"Name":"SdfTerrainEditor","Type":"Editor","LoadingPhase":"Default"}
+    ]
+}

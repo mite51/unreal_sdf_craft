@@ -1,0 +1,5 @@
+mode,metric,n,median,p95,p99,worst,over10
+Unpaced,frame_ms,718,5.033,8.587,10.447,12.307,12
+Unpaced,gpu_ms,718,4.413,7.176,7.946,9.697,0
+Shipping,frame_ms,775,5.215,7.783,9.888,11.872,7
+Shipping,gpu_ms,775,4.459,6.52,7.851,9.305,0

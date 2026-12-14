@@ -1,0 +1,120 @@
+Workshop PrefabsV1, process 47708
+Fresh hillside at X=45.500 Y=-313.500 Z=85.000
+Unpainted terrace at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.23732m collision 1.24997m material 10 finish 0
+Walk across x=0 tile seam at X=1.000 Y=-306.500 Z=53.000
+Grounded at X=-1.001 Y=-306.500 Z=50.869
+Walk across x=16 chunk seam at X=16.750 Y=-296.000 Z=53.500
+Grounded at X=15.231 Y=-296.000 Z=51.152
+Original west at X=-0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 20.14699m collision 20.14789m material 2 finish 1
+Original east at X=0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 20.15485m collision 20.15633m material 2 finish 1
+Cut across x=0 at X=0.050 Y=-306.500 Z=70.000
+Cut west at X=-0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82384m material 2 finish 0
+Cut east at X=0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82466m material 2 finish 0
+Undo seam cut at X=0.050 Y=-306.500 Z=70.000
+Undo west at X=-0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 20.14699m collision 20.14789m material 2 finish 1
+Undo east at X=0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 20.15485m collision 20.15633m material 2 finish 1
+Redo seam cut at X=0.050 Y=-306.500 Z=70.000
+Redo west at X=-0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82384m material 2 finish 0
+Redo east at X=0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82466m material 2 finish 0
+Continuous mining at X=2.500 Y=-306.500 Z=65.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 15.31740m collision 15.32332m material 2 finish 1
+Mine at X=2.500 Y=-306.500 Z=65.000
+Continuous mining at X=2.500 Y=-306.500 Z=65.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 16.00190m collision 16.01498m material 2 finish 1
+Mine at X=2.500 Y=-306.500 Z=65.000
+Continuous mining at X=2.500 Y=-306.500 Z=65.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 17.00501m collision 17.01497m material 2 finish 1
+Mine at X=2.500 Y=-306.500 Z=65.000
+Continuous mining at X=2.500 Y=-306.500 Z=65.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 18.00930m collision 18.01497m material 2 finish 1
+Paint grass at X=16.000 Y=-296.000 Z=51.500
+Grass terrace at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.23732m collision 1.24998m material 10 finish 1
+Original front wall at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=-1.000 Z=0.000 pick 1.55893m collision 1.56422m material 10 finish 0
+Carve front arch at X=16.000 Y=-296.000 Z=51.500
+Open arch at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=-1.000 Z=0.000 pick 6.55078m collision 6.54999m material 9 finish 0
+Walk through carved arch at X=16.000 Y=-296.000 Z=52.000
+Grounded at X=16.000 Y=-299.601 Z=51.150
+Mount tunnel torch at X=11.000 Y=-301.000 Z=51.500
+Torch power 13, mounted 1
+Remove torch support at X=11.000 Y=-301.000 Z=51.500
+Torch power 0, mounted 0
+Undo support removal at X=11.000 Y=-301.000 Z=51.500
+Torch power 13, mounted 1
+Closed shaft sky 10
+Workshop roof at X=16.500 Y=-301.500 Z=52.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 4.34367m collision 4.35579m material 7 finish 0
+Open roof shaft at X=16.500 Y=-301.500 Z=52.000
+Open shaft sky 15
+Close shaft at X=16.500 Y=-301.500 Z=52.000
+Restored workshop roof at X=16.500 Y=-301.500 Z=52.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 4.34367m collision 4.35579m material 7 finish 0
+Mine prefab crown at X=45.500 Y=-313.500 Z=85.000
+Dig dry entrance at X=-40.000 Y=-215.000 Z=49.000
+Dig dry entrance at X=-40.000 Y=-215.000 Z=49.000
+Dig dry entrance at X=-40.000 Y=-215.000 Z=49.000
+Dig side tunnel at X=-40.000 Y=-215.000 Z=42.000
+Dig side tunnel at X=-40.000 Y=-215.000 Z=42.000
+dry_tunnel_roof at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 1.35083m collision 1.34504m material 3 finish 0
+dry_tunnel_floor at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.35083m collision 1.34539m material 3 finish 0
+Cut connected cove bank at X=-43.000 Y=-223.000 Z=42.400
+Cove surface cells before 2737 after 2813
+dry_tunnel_roof at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 1.35083m collision 1.34504m material 3 finish 0
+dry_tunnel_floor at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.35083m collision 1.34539m material 3 finish 0
+Mount underground torch at X=-37.000 Y=-215.000 Z=42.000
+west at X=-0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82384m material 2 finish 0
+east at X=0.050 Y=-306.500 Z=70.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 21.81734m collision 21.82465m material 2 finish 0
+mine at X=2.500 Y=-306.500 Z=65.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 18.00930m collision 18.01499m material 2 finish 1
+terrace_west at X=15.500 Y=-296.000 Z=52.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.74907m collision 1.74998m material 10 finish 1
+terrace_east at X=16.500 Y=-296.000 Z=52.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.74907m collision 1.74998m material 10 finish 1
+terrace at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.23732m collision 1.24998m material 10 finish 1
+arch at X=16.000 Y=-296.000 Z=51.500
+Ray X=0.000 Y=-1.000 Z=0.000 pick 6.55078m collision 6.54999m material 9 finish 0
+shaft at X=16.500 Y=-301.500 Z=52.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 4.34367m collision 4.35579m material 7 finish 0
+bridge at X=-5.500 Y=-324.800 Z=55.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 2.31266m collision 2.31441m material 10 finish 3
+tunnel at X=11.000 Y=-301.000 Z=51.500
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.71408m collision 1.71329m material 2 finish 0
+torch_support at X=11.000 Y=-301.000 Z=51.500
+Ray X=1.000 Y=0.000 Z=0.000 pick 1.87844m collision 1.87712m material 9 finish 0
+Torch power 13, mounted 2
+dry_tunnel_roof at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=1.000 pick 1.35083m collision 1.34504m material 3 finish 0
+dry_tunnel_floor at X=-37.000 Y=-215.000 Z=42.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 1.35083m collision 1.34539m material 3 finish 0
+bore_support at X=-37.000 Y=-215.000 Z=42.000
+Ray X=1.000 Y=0.000 Z=0.000 pick 1.35083m collision 1.34513m material 3 finish 0
+Connected basins at X=-43.000 Y=-223.000 Z=42.400
+Dusk clock at X=16.000 Y=-296.000 Z=51.500
+Damaged tree at X=45.000 Y=-314.000 Z=50.000
+Intact neighbor at X=36.000 Y=-320.000 Z=50.000
+Save dusk workshop at X=16.000 Y=-296.000 Z=51.500
+Workshop at X=22.200 Y=-288.000 Z=57.400
+Tunnel at X=11.000 Y=-303.400 Z=51.400
+Bridge at X=2.000 Y=-311.000 Z=55.000
+Watchtower at X=4.500 Y=-311.500 Z=59.500
+Cove at X=-40.000 Y=-214.000 Z=51.000
+DryTunnel at X=-39.500 Y=-215.000 Z=42.100
+PASS

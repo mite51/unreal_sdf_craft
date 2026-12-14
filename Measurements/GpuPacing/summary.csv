@@ -1,0 +1,3 @@
+schedule,rounds,meanRequestedUs,frames,median,p95,p99,worst,over120Hz,over10ms,gpuP95,terrainEdits,adaptiveMedian,editMedian,editP95,renderFence
+Before,856,1000.0,1206,5.543,8.463,9.663,11.544,80,7,7.131,52,97.521,135.635,158.463,149.13549999999998
+After,856,578.88,1155,5.53,8.898,9.938,11.465,101,9,7.447,52,96.0585,132.949,153.582,147.05599999999998

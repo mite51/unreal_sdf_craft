@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workshop performance · SdfCraft</title>
+<style>
+:root{color-scheme:dark;--base:#101819;--ink:#f0f4ef;--muted:#b4c4c3;--line:#354446;--accent:#7ee0c1;--gold:#ffca86}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:3rem 4% 6rem;max-width:1380px;background:var(--base);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}header strong{letter-spacing:.13em;font-size:.8rem;color:var(--accent)}
+h1{font-size:clamp(2rem,5vw,4.6rem);letter-spacing:-.055em;line-height:1.04;margin:2rem 0 1rem}
+h2{letter-spacing:-.035em;font-size:1.65rem;margin:2rem 0 .5rem}h3{font-size:1.07rem;margin:1.8rem 0 .6rem}
+section{border-top:1px solid var(--line);margin:2rem 0}
+p{max-width:95ch;color:var(--muted);margin:.6rem 0 1.1rem}b{color:var(--gold)}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:4px}
+select{font:inherit;background:#203031;color:var(--ink);border:1px solid #586669;padding:.35rem .8rem;border-radius:.4rem}
+nav,header div{display:flex;flex-wrap:wrap;gap:1.25rem}label{display:flex;gap:.5rem;align-items:center}
+.scroll{overflow:auto;margin:1rem 0}table{font-size:.9rem;width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:.55rem .65rem;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--muted);background:#1a2729}th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:#1a2729}
+tr:hover td{background:#223636}
+figure{margin:0}figcaption{font-size:.9rem;color:var(--muted);margin:.25rem 0}img{width:100%;display:block;border-radius:.35rem}
+#gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem;margin:1rem 0}
+@media(max-width:720px){#gallery{grid-template-columns:1fr}body{padding-top:1.25rem}}
+summary{cursor:pointer;color:var(--accent)}code{color:var(--ink)}
+.strip{display:grid;grid-template-columns:7rem 1fr;align-items:center;font-size:.86rem;color:var(--muted);border-bottom:1px solid var(--line)}
+.strip svg{height:58px;width:100%;background:#192325}
+</style>
+<header><strong>SDFCRAFT &nbsp; / &nbsp; PHASE 03</strong><div><a href="raw.zip">Raw runs ↓</a><a href="summary.json">Summary JSON</a><a href="profiles.zip">Profiler exports ↓</a><a href="memory.zip">Memory run ↓</a><a href="verification.zip">Checks ↓</a></div></header>
+<h1>Workshop performance</h1>
+<p id="environment"></p>
+<p><b>Parity remains open.</b> Unreal rebuilds the terrain faster and keeps most edit work off the frame thread. Vulkan has shorter typical frames and earlier warm forest coverage. The enhanced preset adds hardware Lumen and FXAA. Select a route segment to inspect where the time goes.</p>
+<section>
+<h2>Paired play sessions</h2>
+<nav>
+<label>Output <select id="resolution"><option>1440</option><option>1080</option></select></label>
+<label>Segment <select id="segment"><option value="all">Whole route</option></select></label>
+</nav>
+<div id="gallery"></div>
+<div id="frames"></div>
+<h3>Frame stalls along the route</h3>
+<p>Each strip shows the slowest frame in each group of consecutive camera steps. Taller marks mean a longer stall. The lines show 16.7 and 33.3 ms on a logarithmic scale. Hover a peak for the camera step.</p>
+<div id="stalls"></div>
+<p>Times in ms. Sum includes repeated frames while a pose waits for streaming or an edit. The worst hitch links open a CSV around the peak for that whole run. GPU figures use Vulkan scene timestamps or Unreal’s delayed RHI frame timer. The scopes differ.</p>
+<h3>Edit completion</h3>
+<div id="edits"></div>
+<p>These are separate endpoints. Vulkan submits the edited frame and waits for device idle. Unreal publishes collision and later observes a swapchain fence on the game thread. Neither captures physical display latency. The edit table follows the selected editing segment or shows all actions for other segments.</p>
+<details open><summary>Process resources and transfers for the full run</summary>
+<div id="resources"></div>
+<p>Process CPU time divided by observed process duration estimates average occupied cores. RAM and dedicated GPU memory are sampled peaks in MiB. Queue counts measure pending UE tasks and commands, or a busy Vulkan source worker. Source bytes, Vulkan count readback and CUDA to D3D12 geometry copies use different paths. Geometry validation reads were disabled.</p>
+</details></section>
+<section><h2>Forced workloads at 960 × 540</h2>
+<p>Each cell shows the two run medians in ms, in round order. A 128 × 128 footprint, a one-chunk halo, procedural trees and GPU completion waits are common to both engines. This control excludes gameplay collision, instanced foliage and enhanced lighting. The raster pipelines and materials differ.</p>
+<div id="window"></div>
+<details><summary>Original CPU16 and GPU64 benchmark runs</summary><div id="source"></div></details></section>
+<section><h2>Forest arrival with VSync</h2>
+<p>All 49 visible sources across 21 tiles, at radius eight and 1280 × 720. Catalog preparation overlaps other startup work. Terrain is the first UE component commit or Vulkan terrain frame submission. Coverage uses observed UE swapchain fences or Vulkan draw returns. The two launch columns include estimated process setup.</p>
+<div id="arrival"></div>
+<details><summary>First use of an isolated UE profile and repeat</summary>
+<p>Unreal1 and Unreal2 use the same private game directory. Vulkan repeats the normal process launch. These runs retain system and driver caches.</p>
+<div id="profile"></div></details>
+<h3>Scheduling in the same Shipping executable</h3>
+<div id="schedule"></div>
+<p>Each pair alternates order. The center tile has priority in both modes. With read-ahead, a single worker can start a second neighbor before the game thread picks up the first.</p>
+</section>
+<section><h2>Development diagnostics</h2>
+<p><a href="profiles.json">Insights timings</a> include a 100-frame daylight sample and the observed CPU and GPU intervals around each Development run’s longest tick. <a href="memory.json">Return checkpoints</a> record nine cycles at 1440p with hardware Lumen. Development captures carry tracing or sampling overhead and are excluded from the Shipping tables.</p></section>
+<section><h2>Measurement notes</h2>
+<p>The shared route includes spawn, radius growth, seam edits, mining, tree damage, wall cuts, a daylight sweep, flight, teleport and return. A separate correctness run checked 33 saves. Both timing rounds use native output, no VSync for play, and no upscaling or frame generation.</p>
+<p>Percentiles use the source benchmark’s lower order statistic at floor((n − 1) × p). Each process stands alone. Compare the two rounds to see drift. Tail estimates from six streaming moves or a handful of edits have limited precision. Driver caches were retained. A first launch in the sequence cannot establish a cold shader cache.</p>
+</section>
+<script>
+const data=/*DATA*/;
+const byId=id=>document.getElementById(id), env=data.environment;
+const fmt=(v,n=2)=>v==null?'—':Number(v).toFixed(n);
+const engines=['Vulkan','Raster','Enhanced'];
+function table(id,head,rows){
+ const tr=(cells,tag)=>'<tr>'+cells.map(v=>'<'+tag+'>'+v+'</'+tag+'>').join('')+'</tr>';
+ byId(id).innerHTML='<div class="scroll"><table><thead>'+tr(head,'th')+'</thead><tbody>'+rows.map(r=>tr(r,'td')).join('')+'</tbody></table></div>';
+}
+byId('environment').textContent=env.cpu+'  /  '+env.gpu+'  /  '+env.ramGiB+' GiB RAM  /  Unreal 5.9 Shipping';
+const phases=Object.keys(data.play['Vulkan-1440-1'].phases);
+byId('segment').innerHTML+=phases.map(k=>'<option>'+k+'</option>').join('');
+function strip(name,peaks){
+ const y=ms=>Math.max(1,65-6*Math.log2(Math.max(ms,.25)*4));
+ const w=900/peaks.length;
+ const bars=peaks.map(([step,ms],i)=>{
+  const top=y(ms), color=ms>1000/30?'#ffab83':ms>1000/60?'#f3da85':'#72c7b0';
+  return '<rect x="'+(i*w)+'" width="'+(w+.1)+'" y="'+top+'" height="'+(66-top)+'" fill="'+color+'"><title>Step '+step+' · '+fmt(ms)+' ms</title></rect>';
+ }).join('');
+ const lines=[1000/60,1000/30].map(ms=>'<path d="M0 '+y(ms)+'h900" stroke="#e9efec" opacity=".42" stroke-dasharray="4 3" pointer-events="none"/>').join('');
+ return '<div class="strip"><span>'+name+'</span><svg viewBox="0 0 900 66" preserveAspectRatio="none" role="img" aria-label="Peak frame intervals for '+name+'">'+bars+lines+'</svg></div>';
+}
+function render(){
+ const h=byId('resolution').value, phase=byId('segment').value;
+ byId('gallery').innerHTML=engines.map(e=>{
+ const file=e+'-'+h+'.png';
+ return '<figure><a href="'+file+'"><img alt="'+e+' workshop" src="'+file+'"></a><figcaption>'+e+' · '+h+'p</figcaption></figure>';
+ }).join('');
+ let frames=[], edits=[], resources=[],stalls=[];
+ for(const e of engines) for(const round of [1,2]){
+ const key=[e,h,round].join('-'),run=data.play[key], r=phase==='all'?run:run.phases[phase],name=e+' · '+round;
+ stalls.push(strip(name,r.peaks));
+ const peak=phase==='all'?'<a href="hitches/'+key+'.csv">'+fmt(r.frame[4])+'</a>':fmt(r.frame[4]);
+ frames.push([name,r.frame[0],fmt(r.ms,0),...r.frame.slice(1,4).map(v=>fmt(v)),peak,fmt(r.gpu[1]),fmt(r.gpu[2]),r.queue[4]]);
+ const a=run.edits[phase]||run.edits.all, delay=a.idle_ms||a.fence_ms;
+ edits.push([name,delay[0],fmt(a.submit_ms?.[1]),fmt(a.total_ms?.[1]),fmt(a.total_ms?.[2]),a.idle_ms?'GPU idle':'Fence',...delay.slice(1).map(v=>fmt(v))]);
+ const copy=run.copies, mib=k=>copy[k]==null?'—':fmt(copy[k]/1048576,1);
+ resources.push([name,fmt(run.process_cores),run.ram,run.vram,run.over16,run.over33,mib('source_bytes'),mib('bytes'),mib('host_mesh_bytes'),copy.count_bytes??'—']);
+ }
+ byId('stalls').innerHTML=stalls.join('');
+ table('frames',['Renderer · round','Frames','Sum','p50','p95','p99','Worst','GPU p50','GPU p95','Max queue'],frames);
+ table('edits',['Renderer · round','Edits','Submit p50','Collision p50','Collision p95','Endpoint','p50','p95','p99','Worst'],edits);
+ table('resources',['Renderer · round','CPU cores','RAM','VRAM','>16.7 ms','>33.3 ms','Source MiB','D3D12 MiB','Host mesh MiB','Count B'],resources);
+}
+byId('resolution').onchange=byId('segment').onchange=render;
+render();
+const ops=['initial_load','full_remesh','cross_64_border_edit','stream_64_blocks','steady_frame'];
+const scenes=['hillside','mountain','showcase'];
+for(const id of ['window','source']){
+ let parts=[];
+ for(const scene of scenes)for(const engine of id==='window'?['Vulkan','Unreal']:['cpu16','gpu64']){
+ const pair=[1,2].map(i=>data[id][id==='window'?[engine,scene,i].join('-'):scene+'-'+engine+'-pass'+i]);
+ parts.push([scene+' · '+engine,...ops.map(op=>pair.map(r=>fmt(r[op][1])).join(' / '))]);
+ }
+ table(id,['Scene','Initial','Rebuild','Boundary edit','Stream 64','Steady'],parts);
+}
+for(const id of ['arrival','schedule','profile']){
+ const r=Object.entries(data[id]).map(([k,a])=>[k,...['catalog_setup_ms','terrain_ms','first_ms','half_ms','all_ms','launch_terrain_ms','launch_all_ms'].map(key=>fmt(a[key])),fmt(a.tick[4])]);
+ table(id,['Process','Catalog','Terrain','First','Half','All','Launch → terrain','Launch → all','Worst tick'],r);
+}
+</script>
+</html>

@@ -1,0 +1,27 @@
+1/7 Testing: CudaD3D12TerrainTransfer
+Test Passed.
+2/7 Testing: StreamingTileParity
+Scene -1,-20 source=19001 repeat=18998 runtime=18996 reference overlap=0.465 port overlap=0.468
+Scene 0,-20 source=18910 repeat=18910 runtime=18915 reference overlap=0.444 port overlap=0.453
+Scene 0,-19 source=36162 repeat=36188 runtime=36237 reference overlap=0.613 port overlap=0.560
+Scene 1,-19 source=37306 repeat=37310 runtime=37328 reference overlap=0.576 port overlap=0.581
+Scene -1,-21 source=72275 repeat=72272 runtime=72354 reference overlap=0.616 port overlap=0.623
+Test Passed.
+3/7 Testing: RefinementShapeParity
+Compared 3407872 GPU distance samples, 0 mismatches
+Test Passed.
+4/7 Testing: TerrainMesherProductionOracle
+GPU: NVIDIA GeForce RTX 4090; chunk=16; repeats=5; warmups=5
+Test Passed.
+5/7 Testing: SDFWorldAndGPU
+  Workshop chunk (1,-19): 37952 tris exported (meshTris=38500, verts=19538, activeBlocks=533), GPU 21.30 ms, MaxErr=0.0080 blk, RMS=0.0010 blk, TopoErr=0
+  Watchtower chunk (-1,-21) w/ Polish: 72457 tris, GPU 25.62 ms (polish 6.42 ms), RMS=0.0005, TopoErr=0
+  Ultra-fine 0.05 blk workshop chunk: 480263 tris exported (activeBlocks=9077), GPU 15.83 ms, RMS=0.00025 blk, TopoErr=0
+Test Passed.
+6/7 Testing: RuntimeSDFWorldAndGPU
+  Workshop chunk (1,-19): 37942 tris exported (meshTris=38490, verts=19533, activeBlocks=533), GPU 20.29 ms, MaxErr=0.0081 blk, RMS=0.0010 blk, TopoErr=0
+  Watchtower chunk (-1,-21) w/ Polish: 72501 tris, GPU 24.28 ms (polish 6.68 ms), RMS=0.0005, TopoErr=0
+  Ultra-fine 0.05 blk workshop chunk: 480263 tris exported (activeBlocks=9077), GPU 17.06 ms, RMS=0.00025 blk, TopoErr=0
+Test Passed.
+7/7 Testing: CpuMeshAndCoordinates
+Test Passed.

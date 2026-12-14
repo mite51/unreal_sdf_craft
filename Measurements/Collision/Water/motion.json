@@ -1,0 +1,14 @@
+[
+  {
+    "pose": "Cove",
+    "meanChannelDelta": 3.054,
+    "changed": 783,
+    "samples": 7080
+  },
+  {
+    "pose": "Dusk",
+    "meanChannelDelta": 3.799,
+    "changed": 904,
+    "samples": 7080
+  }
+]

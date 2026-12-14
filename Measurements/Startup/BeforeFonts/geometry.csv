@@ -1,0 +1,5 @@
+scope,count,median_ms,p95_ms,worst_ms,total_ms
+GPU geometry with BLAS,51,0.2593,0.7939,1.0666,16.4716
+GPU geometry without BLAS,1823,0.0003,0.0007,0.002,0.601
+GPU scene,1874,0.12765,0.184,1.3418,257.7091
+CPU BLAS batch,51,0.2258,0.5934,1.2691,14.4116

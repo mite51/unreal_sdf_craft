@@ -1,0 +1,11 @@
+version,activity,calls,elapsed_ms
+Before,smallSyncD2H,165,44.149
+Before,allSyncCopies,200,63.926
+Before,eventWaits,25,4.365
+Before,flipEvaluations,80,14.595
+Before,edgeEvaluations,40,12.688
+After,smallSyncD2H,65,49.23
+After,allSyncCopies,100,70.495
+After,eventWaits,5,0.018
+After,flipEvaluations,80,14.82
+After,edgeEvaluations,40,12.233

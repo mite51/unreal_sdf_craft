@@ -1,0 +1,15 @@
+name,start_s,end_s,duration_ms
+FEngineLoop::Tick,2.5238727,2.5971635,73.2908
+Slate_FlushFontCache,2.3741286,2.5222364,148.1078
+FlushRenderingCommands,1.1821165,1.1823408,0.2243
+FlushRenderingCommands,1.2037592,1.2043527,0.5934999999999999
+FlushRenderingCommands,1.2044055,1.2045347,0.1292
+FlushRenderingCommands,1.2120666,1.2122537,0.1871
+FlushRenderingCommands,1.2123003,1.2123936,0.09330000000000001
+FlushRenderingCommands,1.2151374,1.2153102,0.1728
+FlushRenderingCommands,1.4079455,1.4084572,0.5117
+FlushRenderingCommands,2.2470606,2.2571138,10.0532
+FlushRenderingCommands,2.2804495,2.2837404,3.2908999999999997
+FlushRenderingCommands,2.3446046,2.3476879,3.0833000000000004
+FlushRenderingCommands,2.3595705,2.3606496,1.0791
+FlushRenderingCommands,2.3743038,2.5220962,147.7924

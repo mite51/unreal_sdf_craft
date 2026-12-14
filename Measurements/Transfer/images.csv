@@ -1,0 +1,5 @@
+"from","to","samples","meanAbsoluteChannelDelta","pixelsOverTen"
+"Host1","Host2","147456","0.5746753833912037","766"
+"Direct1","Direct2","147456","0.5733981662326388","804"
+"Host1","Direct1","147456","0.5837605794270834","804"
+"Host2","Direct2","147456","0.5803946035879629","806"

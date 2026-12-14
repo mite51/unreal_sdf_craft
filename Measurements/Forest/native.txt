@@ -1,0 +1,4 @@
+Catalog 115 in 29.91 ms
+Catalog triangles 1231522 near, 1026740 distant
+Hillside radius 8 197 sources, 49 visible with trees
+Forest 50 trees, mined (45,50,-314) slot 46, 27 cells retained

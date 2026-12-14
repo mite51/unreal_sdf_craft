@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terrain workshop · Edit timing</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10191f;color:#e7f2f6;font:15px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;margin:36px auto;padding:0 26px}h1{font-size:30px;margin:5px 0 10px;letter-spacing:-.6px}h2{font-size:18px;margin:0 0 12px}p{color:#b5c8ce;margin:6px 0 12px}
+header,.row,.legend,.head{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+label,small{color:#a9c3cb}select,button{border-radius:6px;padding:8px 12px;background:#233640;border:1px solid #48616a;color:#fff;font:inherit;cursor:pointer}
+section{padding:20px 22px;background:#17262e;border:1px solid #2c404b;border-radius:10px;margin:14px 0}
+.chart,.bar{display:flex;align-items:end;gap:2px;height:170px;border-bottom:1px solid #41525a}.stick{flex:1;height:100%;background:none;border:none;border-radius:0;padding:0;display:flex;flex-direction:column-reverse;min-width:1px}
+.stick:hover,.stick[aria-current=true]{background:#374e5b;outline:1px solid white}.stick i{width:100%}
+.legend{justify-content:start;gap:6px 16px;padding:9px 0;font-size:13px;color:#c5d7e0}.legend span:before{content:"";display:inline-block;width:10px;height:10px;background:var(--color);margin-right:6px}
+.bar{height:12px;border:0;background:#0d181d;gap:0}.bar i{height:100%}.row{margin:6px 0;display:grid;grid-template-columns:180px 1fr 78px}.row b{text-align:right}
+#latency .bar{height:24px}#detail{color:#ffd091;font-weight:600}#rows{border-top:1px solid #37505b;margin-top:10px;padding-top:8px}
+@media(max-width:630px){main{padding:0 10px}section{padding:14px}.row{grid-template-columns:125px 1fr 59px;font-size:12px}.chart{gap:1px}}
+</style></head><body><main>
+<header><div><small>UNREAL INSIGHTS &nbsp; / &nbsp; DEVELOPMENT &nbsp; / &nbsp; 1440p</small><h1>Terrain workshop timing</h1></div>
+<label>Trace &nbsp; <select id="runs"></select></label></header>
+<section><div class="head"><h2>Frame time during edits</h2><strong id="summary"></strong></div>
+<p>Choose a frame to inspect its thread timings. The slowest frame is selected first.</p>
+<div id="frames" class="chart"></div><div id="legend" class="legend"></div>
+<div class="head"><span id="detail"></span><button id="worst">Select slowest</button></div>
+<div id="rows"></div><p>These intervals overlap. The last row shows when game sync, visibility and occlusion waits coincided. The GPU sample can lag the CPU frame.</p></section>
+<section id="latency"><div class="head"><h2>Dispatch to observed swapchain fence</h2><label>Terrain edit &nbsp;<select id="actions"></select></label></div>
+<p id="endpoints"></p><div class="bar" id="segments"></div><div class="legend" id="keys"></div>
+<p id="cook"></p></section>
+<p>Each trace covers 13 terrain edits. Step 2 saves the world. The fence records when the game thread observed completion. Physical display latency is outside the measurement.</p>
+</main>
+<script>
+const data=__CAPTURES__;
+const el=id=>document.getElementById(id), f=x=>Number(x).toFixed(2), ms=x=>f(x)+' ms';
+const colors=['#49ccc7','#889df8','#f2b673','#d17ac4','#94c46d','#f08b7a','#c3dfef'];
+const item=(name,c)=>'<span style="--color:'+c+'">'+name+'</span>';
+const bar=(v,total,c)=>'<i style="width:'+100*v/total+'%;background:'+c+'"></i>';
+let frames,actions,worst;
+function selectFrame(i){
+ const r=frames[i],value=r.frame_ms;
+ Array.from(el('frames').children).forEach((b,n)=>b.setAttribute('aria-current',i===n));
+ el('detail').textContent='Sample '+r.sample+'  ·  Step '+r.step+'  ·  '+ms(value)+'  ·  GPU sample '+ms(r.reported_gpu_ms);
+ const rows=[['Terrain tick','Tick_ms'],['Native meshing','NativeMesh_ms'],['Chaos cooking','ChaosCook_ms'],['Mesh publication','Publish_ms'],['RHI submission wait','rhi_submit_wait_ms'],['Game thread render sync','game_sync_ms'],['Render visibility wait','render_visibility_ms'],['Occlusion query wait','occlusion_ms'],['Wait overlap','sync_visibility_query_ms']];
+ el('rows').innerHTML=rows.map(([n,k],j)=>'<div class="row"><span>'+n+'</span><div class="bar">'+bar(r[k],value,j===8?colors[2]:j>=5?colors[0]:colors[1])+'</div><b>'+ms(r[k])+'</b></div>').join('');
+ const a=actions.findIndex(a=>+a.step===r.step); el('actions').selectedIndex=a;showAction()
+}
+function showAction(){
+ const a=actions[el('actions').selectedIndex];
+ if(!a){el('endpoints').textContent='Step 2 saves the world without a terrain update.';for(const id of ['segments','keys','cook'])el(id).replaceChildren();return}
+ const phases=[['Queue','queue_ms'],['Worker','worker_ms'],['Pickup','pickup_ms'],['Staging and polls','stage_ms'],['Publish','publish_ms'],['After collision','fence_tail_ms']];
+ if(a.fence_polls) phases.splice(-1,1,['To next tick','to_fence_tick_ms'],['Fence observation ('+a.fence_polls+(+a.fence_polls===1?' poll)':' polls)'),'until_observed_ms']);
+ el('endpoints').textContent='Collision ready at '+ms(a.collision_ms)+'  ·  Fence observed at '+ms(a.fence_ms);
+ el('segments').innerHTML=phases.map(([,k],j)=>bar(+a[k],+a.fence_ms,colors[j])).join('');
+ el('keys').innerHTML=phases.map(([n,k],j)=>item(n+' '+ms(a[k]),colors[j])).join('');
+ el('cook').textContent='The worker spent '+ms(a.native_ms)+' inside native mesh calls. The longest of '+a.cooks+' Chaos cooks took '+ms(a.longest_cook_ms)+'. Cooking extended '+ms(a.cook_after_pickup_ms)+' past game-thread pickup.';
+}
+function selectRun(){
+ const run=data[el('runs').value]; frames=run.frames;actions=run.edits;
+ const sorted=frames.map(r=>r.frame_ms).sort((a,b)=>a-b),max=sorted.at(-1);
+ worst=frames.findIndex(r=>r.frame_ms===max);
+ el('summary').textContent=frames.length+' frames  ·  p95 '+ms(sorted[Math.ceil(.95*frames.length)-1])+'  ·  Peak '+ms(max);
+ el('actions').replaceChildren(...actions.map(a=>new Option(a.step+' · '+a.kind)));
+ el('frames').replaceChildren(...frames.map((r,i)=>{
+   const b=document.createElement('button');b.className='stick';b.title='Sample '+r.sample+' · '+ms(r.frame_ms);b.setAttribute('aria-label',b.title);
+   const part=(v,c)=>'<i style="height:'+100*v/max+'%;background:'+c+'"></i>';
+   b.innerHTML=part(r.game_sync_ms,colors[0])+part(Math.max(0,r.frame_ms-r.game_sync_ms),colors[1]);b.onclick=()=>selectFrame(i);return b;
+ }));
+ selectFrame(worst);
+}
+el('legend').innerHTML=item('Game thread synchronizing with rendering',colors[0])+item('Remaining frame time',colors[1]);
+for(const [key,v] of Object.entries(data))el('runs').add(new Option(v.label,key));
+el('runs').onchange=selectRun;el('actions').onchange=showAction;el('worst').onclick=()=>selectFrame(worst);selectRun();
+</script></body></html>

@@ -1,0 +1,9 @@
+{
+  "mode": "Hardware",
+  "readyMs": 836.66,
+  "terrainProxiesSubmitted": 180,
+  "medianMs": 3.7595,
+  "p95Ms": 5.1907,
+  "editMedianMs": 177.79500000000002,
+  "samplePeakMiB": 2714.1
+}

@@ -1,0 +1,2 @@
+action,tiles,chunks,mesh_ms,adaptive_ms,kernel_ms,convert_ms,cook_window_ms,total_ms,longest_cook_ms,swap_ms,render_vertices,collision_vertices,collision_faces,worker_cooks,worker_max_ms,water_ms,chained_tiles,overlap_ms,snapshot_ms
+10,5,22,139.041,137.150,125.416,164.332,268.080,378.743,32.059,8.754,1435743,276842,494611,18,32.032,2.478,0,0.000,0.000

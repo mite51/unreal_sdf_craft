@@ -1,0 +1,30 @@
+# Regenerable Unreal and local development output
+Saved/
+Intermediate/
+Binaries/
+DerivedDataCache/
+.vs/
+*.sln
+*.suo
+*.VC.db
+*.VC.opendb
+*.opensdf
+*.slnx
+*.user
+*.py[cod]
+__pycache__/
+.pytest_cache/
+/Build/Windows/FileOpenOrder/
+/Config/DefaultEditorPerProjectUserSettings.ini
+/Config/User*.ini
+/Config/DefaultCrypto.ini
+/Config/DefaultEncryption.ini
+
+# Keep the timing data and published views. These repeated captures from
+# kernel timing runs are local diagnostics, not report inputs.
+/Measurements/Adaptive*/**/Workshop.png
+/Measurements/Collision/**/Workshop.png
+/Measurements/GpuPacing/**/Workshop.png
+/Measurements/Incremental/**/Workshop.png
+/Measurements/ParallelPacing/**/Workshop.png
+/Measurements/Refinement/**/Workshop.png

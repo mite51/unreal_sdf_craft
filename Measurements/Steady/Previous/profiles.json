@@ -1,0 +1,1647 @@
+{
+  "Enhanced": {
+    "hitch": {
+      "index": 3,
+      "start": "2.1502125",
+      "end": "2.1842638",
+      "frame": {
+        "step": "4",
+        "elapsed_ms": "145.999",
+        "frame_ms": "34.051",
+        "gpu_ms": "6.976",
+        "live_tiles": "1",
+        "staged": "0",
+        "queue": "0",
+        "working_mib": "2060",
+        "cook_submit_ms": "0.0000",
+        "swap_ms": "0.0000",
+        "water_ms": "0.0000",
+        "pacing_target_us": "1000",
+        "pacing_rounds": "0",
+        "pacing_requested_us": "0",
+        "edit_limit_fps": "0"
+      }
+    },
+    "settings": {
+      "actions": 32,
+      "trees": 377,
+      "damaged": 9,
+      "width": 2560,
+      "height": 1440,
+      "screen": 100.0,
+      "vsync": 0,
+      "hardware": 1,
+      "lumen": 1,
+      "aa": 1
+    },
+    "gpu": {
+      "GPU0-Compute0/Frame": [
+        101,
+        5.9262,
+        7.0985,
+        7.5091,
+        7.5848
+      ],
+      "Frame": [
+        101,
+        5.9048,
+        7.1207,
+        7.5932,
+        8.0772
+      ],
+      "GPU0-Compute0/SceneRender": [
+        101,
+        5.8877,
+        7.0348,
+        7.4737,
+        7.5408
+      ],
+      "SceneRender": [
+        101,
+        5.8401,
+        6.9993,
+        7.4227,
+        7.5233
+      ],
+      "Scene": [
+        101,
+        5.2455,
+        6.1621,
+        6.4604,
+        6.6291
+      ],
+      "GPU0-Compute0/Scene": [
+        101,
+        4.908,
+        5.7498,
+        6.06,
+        6.1666
+      ],
+      "RenderGraphExecute": [
+        201,
+        4.6575,
+        6.478,
+        7.1907,
+        7.444
+      ],
+      "GPU0-Compute0/RenderGraphExecute": [
+        201,
+        3.9987,
+        5.6433,
+        6.0621,
+        6.3048
+      ],
+      "GPU0-Compute0/DiffuseIndirectAndAO": [
+        100,
+        2.0705,
+        2.603,
+        2.8662,
+        3.283
+      ],
+      "GPU0-Compute0/LumenScreenProbeGather": [
+        100,
+        1.6757,
+        2.0941,
+        2.2262,
+        2.5979
+      ],
+      "GPU0-Compute0/LumenSceneLighting%s": [
+        100,
+        0.9267,
+        1.2452,
+        1.3056,
+        1.3332
+      ],
+      "GPU0-Compute0/GPUSkinCache": [
+        101,
+        0.7917,
+        1.5247,
+        1.7709,
+        2.8498
+      ],
+      "ShadowDepths": [
+        100,
+        0.627,
+        0.9724,
+        1.0026,
+        1.0474
+      ],
+      "BasePass": [
+        100,
+        0.5872,
+        0.6502,
+        0.6689,
+        0.6735
+      ],
+      "GPU0-Compute0/LumenSceneUpdate:": [
+        100,
+        0.5868,
+        1.1008,
+        1.2912,
+        1.3486
+      ],
+      "Atlas": [
+        100,
+        0.5736,
+        0.9202,
+        0.9498,
+        0.9793
+      ],
+      "RenderDepthForLight": [
+        100,
+        0.5624,
+        0.9071,
+        0.9375,
+        0.9677
+      ],
+      "RenderDeferredLighting": [
+        200,
+        0.5294,
+        1.2104,
+        1.6486,
+        2.1186
+      ],
+      "GPU0-Compute0/DirectLighting": [
+        100,
+        0.4004,
+        0.4833,
+        0.6103,
+        0.6339
+      ],
+      "GPU0-Compute0/TranslucencyVolumeLighting": [
+        100,
+        0.383,
+        0.6789,
+        0.7557,
+        0.7646
+      ],
+      "GPU0-Compute0/VolumetricCloudShadow": [
+        100,
+        0.3656,
+        1.0281,
+        1.1572,
+        1.2893
+      ],
+      "GPU0-Compute0/UpdateWorldRadianceCaches": [
+        100,
+        0.3175,
+        0.3707,
+        0.4137,
+        0.7639
+      ],
+      "GPU0-Compute0/FXSystemPreRender": [
+        101,
+        0.3148,
+        0.643,
+        0.6932,
+        0.7112
+      ],
+      "GPU0-Compute0/Radiosity": [
+        100,
+        0.3,
+        0.6236,
+        0.6712,
+        0.6834
+      ],
+      "PostProcessing": [
+        100,
+        0.297,
+        0.3246,
+        0.3307,
+        0.3338
+      ],
+      "GPU0-Compute0/Integrate": [
+        100,
+        0.2448,
+        0.2488,
+        0.2489,
+        0.2509
+      ],
+      "GPU0-Compute0/CullTiles": [
+        100,
+        0.2325,
+        0.2488,
+        0.3001,
+        0.3021
+      ],
+      "GPU0-Compute0/BuildCardUpdateContext": [
+        100,
+        0.2201,
+        0.2601,
+        0.2888,
+        0.3164
+      ],
+      "Translucency": [
+        100,
+        0.2088,
+        0.3879,
+        0.5843,
+        0.6154
+      ],
+      "Lights": [
+        100,
+        0.2048,
+        0.2314,
+        0.3113,
+        0.3164
+      ],
+      "DirectLighting": [
+        100,
+        0.2048,
+        0.2314,
+        0.3113,
+        0.3164
+      ],
+      "UnbatchedLights": [
+        100,
+        0.2038,
+        0.2314,
+        0.3113,
+        0.3164
+      ],
+      "GPU0-Compute0/PrepareImageBasedVRS": [
+        101,
+        0.2017,
+        0.3611,
+        0.4403,
+        0.4536
+      ],
+      "GPU0-Compute0/ContrastAdaptiveShading": [
+        101,
+        0.1996,
+        0.3594,
+        0.4373,
+        0.4515
+      ],
+      "DiffuseIndirectAndAO": [
+        200,
+        0.1987,
+        1.2104,
+        1.6486,
+        2.1166
+      ],
+      "RenderTranslucency": [
+        100,
+        0.1822,
+        0.3514,
+        0.5577,
+        0.589
+      ],
+      "PrePass %s %s": [
+        101,
+        0.1792,
+        0.1929,
+        0.2046,
+        0.3339
+      ],
+      "LumenSceneUpdate:": [
+        100,
+        0.1692,
+        0.2993,
+        0.3816,
+        0.385
+      ],
+      "VolumetricCloudShadow": [
+        100,
+        0.1624,
+        0.7795,
+        1.0571,
+        1.1076
+      ],
+      "RayTracingScene": [
+        100,
+        0.1312,
+        0.1521,
+        0.1639,
+        0.1668
+      ],
+      "%s": [
+        700,
+        0.1287,
+        0.2351,
+        0.5348,
+        0.6067
+      ],
+      "LumenReflections": [
+        100,
+        0.1055,
+        0.1168,
+        0.1935,
+        0.1987
+      ],
+      "ShadowProjectionOnOpaque": [
+        100,
+        0.0973,
+        0.1178,
+        0.1987,
+        0.2038
+      ],
+      "StochasticLighting": [
+        100,
+        0.0916,
+        0.1058,
+        0.1166,
+        0.1288
+      ],
+      "GPU0-Compute0/Offscreen": [
+        100,
+        0.089,
+        0.1321,
+        0.1618,
+        0.1648
+      ]
+    },
+    "cpu": {
+      "Sync_RenderingThread": [
+        100,
+        3.7481,
+        4.8624,
+        5.5599,
+        5.8373
+      ],
+      "GameThreadWaitForTask": [
+        100,
+        3.7355,
+        4.8466,
+        5.5444,
+        5.8233
+      ],
+      "WaitForVisibilityTasks": [
+        101,
+        0.7517,
+        1.4289,
+        1.7514,
+        2.978
+      ],
+      "Submission_Wait": [
+        100,
+        0.3636,
+        0.63,
+        0.7856,
+        1.1018
+      ],
+      "D3D12_Present": [
+        100,
+        0.2869,
+        0.3659,
+        0.4544,
+        0.5153
+      ]
+    },
+    "overlaps": {
+      "GPU0-Graphics0": {
+        "Frame": 32.4092,
+        "SceneRender": 28.6557,
+        "RenderGraphExecute": 20.0463,
+        "Scene": 14.4047,
+        "LumenSceneUpdate:": 1.7301,
+        "RenderDeferredLighting": 1.0558,
+        "DiffuseIndirectAndAO": 1.0558,
+        "WorldTick": 0.9028,
+        "\"DistanceFields\"": 0.7284,
+        "UpdateDistanceFieldAtlas": 0.7209,
+        "RayTracingGeometry": 0.704,
+        "ShadowDepths": 0.4939,
+        "Atlas": 0.4671,
+        "BasePass": 0.4613,
+        "CopyCardsToSurfaceCache": 0.4564,
+        "RenderDepthForLight": 0.4549,
+        "VolumetricCloudShadow": 0.4497,
+        "EndDrawingViewport": 0.3858,
+        "ParallelDraw": 0.3385,
+        "Lights": 0.2959,
+        "DirectLighting": 0.2959,
+        "UnbatchedLights": 0.2959,
+        "%s": 0.2949,
+        "PostProcessing": 0.2888,
+        "LumenReflections": 0.2017
+      },
+      "GPU0-Compute0": {
+        "Frame": 33.2348,
+        "SceneRender": 28.2624,
+        "RenderGraphExecute": 19.3199,
+        "Scene": 19.3014,
+        "LumenSceneUpdate:": 10.0317,
+        "GPUSkinCache": 6.1009,
+        "FXSystemPreRender": 4.4124,
+        "\"VisibilityCommands\"": 2.8381,
+        "DiffuseIndirectAndAO": 1.7101,
+        "LumenScreenProbeGather": 1.4992,
+        "LumenSceneLighting%s": 0.5141,
+        "PrepareImageBasedVRS": 0.3083,
+        "ContrastAdaptiveShading": 0.3048,
+        "UpdateWorldRadianceCaches": 0.2703,
+        "VolumetricCloudShadow": 0.2672,
+        "TranslucencyVolumeLighting": 0.2059
+      },
+      "Game Frames": {
+        "Game Frame 3": 33.3224,
+        "Game Frame 4": 0.7175
+      },
+      "Rendering Frames": {
+        "Rendering Frame 2": 19.6147,
+        "Rendering Frame 3": 14.4341
+      },
+      "GameThread": {
+        "FEngineLoop::Tick": 33.3231,
+        "Frame": 33.3227,
+        "Sync_RenderingThread": 31.8991,
+        "GameThreadWaitForTask": 18.3266,
+        "Tick_Engine": 0.6552,
+        "UWorld_Tick": 0.5315,
+        "FViewport_Draw": 0.3741,
+        "Slate::Tick (Time and Widgets)": 0.3302,
+        "Slate::DrawWindows": 0.3141,
+        "TickCompletionEvents": 0.2363,
+        "ProcessUntilTasksComplete": 0.2342
+      },
+      "RHIInterruptThread": {
+        "InterruptQueue_Process": 2.0762
+      },
+      "RHISubmissionThread": {
+        "SubmissionQueue_Process": 2.4183,
+        "FD3D12Queue::ExecuteCommandLists": 1.6365
+      },
+      "RHIThread": {
+        "RHI_Translate": 7.0448,
+        "Frame": 7.0408,
+        "SceneRender": 7.0407,
+        "RenderGraphExecute": 7.0406,
+        "Scene": 7.0405,
+        "WaitForTasks": 5.1382,
+        "RHI_CloseChain": 3.6064,
+        "RayTracingGeometry": 3.5606,
+        "BuildAccelerationStructure_BottomLevel": 3.5414,
+        "D3D12::BuildRaytracingAccelerationStructure": 3.0682,
+        "EndDrawingViewport": 1.6014,
+        "End_Rendering": 1.5841,
+        "LumenSceneLighting%s": 1.0995,
+        "Submission_Wait": 1.0713,
+        "FTaskBase::WaitWithNamedThreadsSupport": 1.0711,
+        "FTaskBase::WaitImpl_StateChangeEvent_WaitFor": 1.0675,
+        "BuildCardUpdateContext": 0.6149,
+        "\"DistanceFields\"": 0.5327,
+        "UpdateDistanceFieldAtlas": 0.5137,
+        "D3D12_Present": 0.4044,
+        "FRDGBuilder::SubmitBufferUploads": 0.326,
+        "DirectLighting": 0.317
+      },
+      "RenderThread 0": {
+        "Frame": 19.6057,
+        "SceneRender": 19.306,
+        "FDeferredShadingSceneRenderer_Render": 16.6833,
+        "FScene_UpdateAllPrimitiveSceneInfos": 14.2433,
+        "UpdateAllPrimitiveSceneInfos": 14.2047,
+        "LaunchVisibilityTasks": 14.07,
+        "WaitUntilTasksComplete": 14.05,
+        "WaitForTasks": 14.0484,
+        "Scene": 3.5779,
+        "RenderGraphExecute": 2.5401,
+        "FDeferredShadingSceneRenderer::UpdateLumenScene": 0.9993,
+        "UpdateLumenSceneBuffers": 0.9961,
+        "LumenSceneUpdate:": 0.9948,
+        "FRDGBuilder::CollectResources": 0.8204,
+        "Tasks::Wait": 0.7571,
+        "FTaskBase::WaitImpl_StateChangeEvent_WaitFor": 0.7503,
+        "FRDGBuilder::ExecutePasses": 0.6661,
+        "FRDGBuilder::AllocateTransientResources": 0.5474,
+        "VolumetricCloudShadow": 0.3931,
+        "DiffuseIndirectAndAO": 0.3749,
+        "DispatchAsyncLumenIndirectLightingWork": 0.3746,
+        "LumenScreenProbeGather": 0.3416,
+        "RenderDeferredLighting": 0.3327,
+        "RenderLighting": 0.3323,
+        "VisibilityCommands": 0.2169
+      },
+      "RHIFrameFlipStatTrackingRunnable": {
+        "IDXGIOutput::WaitForVBlank_NoBusyWait": 16.5708
+      },
+      "Background Worker #0": {
+        "ExecuteForegroundTask": 9.2465,
+        "RHI_Translate": 9.2119,
+        "Frame": 9.2089,
+        "SceneRender": 9.2088,
+        "RenderGraphExecute": 9.2088,
+        "Scene": 9.2086,
+        "ShadowDepths": 9.208,
+        "Atlas": 9.2068,
+        "RenderDepthForLight": 9.2065,
+        "%s": 9.2057,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 5.72,
+        "PSOPrecache: Precached": 5.3397,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 5.3387,
+        "LumenSceneUpdate:": 3.3228,
+        "BuildRenderingCommands(Culling=%s)": 3.3227,
+        "RenderDeferredLighting": 1.9771,
+        "Lights": 1.977,
+        "DirectLighting": 1.9769,
+        "UnbatchedLights": 1.9769,
+        "ShadowProjectionOnOpaque": 1.9768,
+        "DistanceFieldShadows": 1.9766,
+        "BeginRayTracedDistanceFieldShadow": 1.9765,
+        "CreateCommittedResource": 0.7286,
+        "ParallelExecute (Async)": 0.4339
+      },
+      "Background Worker #1": {
+        "ExecuteForegroundTask": 10.9142,
+        "Frame": 10.9123,
+        "SceneRender": 10.9112,
+        "RenderGraphExecute": 10.9112,
+        "Scene": 10.9111,
+        "ResizeIfNeeded::MemcpyResource": 10.911,
+        "PSOPrecache: Precached": 10.9108,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 10.9092
+      },
+      "Background Worker #10": {
+        "ExecuteForegroundTask": 9.0111,
+        "RHI_Translate": 8.991,
+        "Frame": 8.9859,
+        "SceneRender": 8.9857,
+        "RenderGraphExecute": 8.9854,
+        "Scene": 8.9852,
+        "\"DistanceFields\"": 8.8452,
+        "UpdateDistanceFieldAtlas": 8.8445,
+        "ResizeIfNeeded::MemcpyResource": 8.8442,
+        "PSOPrecache: Precached": 8.8436,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 8.8429,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 5.5425,
+        "Translucency": 3.0532,
+        "DiffuseIndirectAndAO": 2.0438,
+        "LumenScreenProbeGather": 2.0437,
+        "CreateCommittedResource": 1.0463,
+        "ParallelExecute (Async)": 0.3671,
+        "LumenSceneUpdate:": 0.3646,
+        "PostProcessing": 0.3334,
+        "MeshCardCapture": 0.284,
+        "CompileBarriers": 0.2089
+      },
+      "Background Worker #11": {
+        "ExecuteForegroundTask": 10.0705,
+        "Frame": 10.0677,
+        "SceneRender": 10.0662,
+        "RenderGraphExecute": 10.0661,
+        "Scene": 10.066,
+        "LumenSceneUpdate:": 10.0659,
+        "PSOPrecache: Precached": 10.0658,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 10.0631,
+        "RHI_Translate": 6.68,
+        "RenderDeferredLighting": 5.9459,
+        "Lights": 5.8857,
+        "DirectLighting": 5.8847,
+        "UnbatchedLights": 5.8846,
+        "%s": 5.8841,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 3.7903,
+        "CreateCommittedResource": 0.5174,
+        "DiffuseIndirectAndAO": 0.4708,
+        "ParallelExecute (Async)": 0.2058,
+        "ShadowDepths": 0.2036
+      },
+      "Background Worker #12": {
+        "ExecuteForegroundTask": 9.8064,
+        "RHI_Translate": 9.7779,
+        "Frame": 9.7731,
+        "SceneRender": 9.7728,
+        "RenderGraphExecute": 9.7728,
+        "Scene": 9.7727,
+        "ShadowDepths": 9.7726,
+        "Atlas": 9.7725,
+        "RenderDepthForLight": 9.7724,
+        "%s": 9.7723,
+        "LumenSceneUpdate:": 8.8445,
+        "UpdateCardSceneBuffer": 8.8445,
+        "ResizeIfNeeded::MemcpyResource": 8.8445,
+        "PSOPrecache: Precached": 8.8442,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 5.7205,
+        "ParallelDraw": 3.9987,
+        "RenderDeferredLighting": 1.7838,
+        "Lights": 1.7837,
+        "DirectLighting": 1.7837,
+        "UnbatchedLights": 1.7835,
+        "ShadowProjectionOnOpaque": 1.7831,
+        "DistanceFieldShadows": 1.7829,
+        "PSOPrecache: Missed": 1.7813,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 1.779,
+        "CreateCommittedResource": 0.4497
+      },
+      "Background Worker #13": {
+        "ExecuteForegroundTask": 7.0119,
+        "Frame": 7.0093,
+        "SceneRender": 7.0075,
+        "RenderGraphExecute": 7.0073,
+        "Scene": 7.007,
+        "LumenSceneUpdate:": 7.0068,
+        "CopyCardsToSurfaceCache": 7.0067,
+        "PSOPrecache: Missed": 7.0067,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 7.005,
+        "RenderDeferredLighting": 2.9671,
+        "Lights": 2.967,
+        "DirectLighting": 2.967,
+        "UnbatchedLights": 2.9663,
+        "%s": 2.9659,
+        "ShadowProjectionOnOpaque": 2.9657,
+        "DistanceFieldShadows": 2.9657,
+        "BeginRayTracedDistanceFieldShadow": 2.9656,
+        "CullDistanceFieldObjectsForLight %s": 2.9656,
+        "PSOPrecache: Precached": 2.9634,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 2.9599,
+        "ParallelExecute (Async)": 0.4261,
+        "TranslucencyLightingVolume": 0.2768,
+        "InjectTranslucencyLightingVolume": 0.2748
+      },
+      "Background Worker #14": {
+        "ExecuteForegroundTask": 9.1185,
+        "ParallelDraw": 9.1148,
+        "PSOPrecache: Missed": 9.1128,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 9.1112,
+        "RHI_Translate": 5.5556,
+        "Frame": 5.5508,
+        "SceneRender": 5.5507,
+        "RenderGraphExecute": 5.5506,
+        "Scene": 5.5506,
+        "LumenSceneUpdate:": 5.5504,
+        "MeshCardCapture": 5.3015,
+        "EndOfPipeTask": 1.6375,
+        "EndOfPipeTask_RHIEndFrame": 1.6358,
+        "UE::RHI::GPUProfiler::ProcessEvents": 1.6224
+      },
+      "Background Worker #15": {
+        "ExecuteForegroundTask": 5.8332,
+        "Frame": 5.7394,
+        "SceneRender": 5.7383,
+        "RenderGraphExecute": 5.7382,
+        "Scene": 5.7382,
+        "LumenSceneUpdate:": 5.738,
+        "CopyCardsToSurfaceCache": 5.7379,
+        "PSOPrecache: Missed": 5.7371,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 5.7352,
+        "RHI_Translate": 5.7006,
+        "\"DistanceFields\"": 5.449,
+        "UpdateDistanceFieldAtlas": 5.4489,
+        "PSOPrecache: Precached": 5.4487,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 5.4478,
+        "ShadowDepths": 3.1868,
+        "Atlas": 3.1866,
+        "RenderDepthForLight": 3.1866,
+        "%s": 3.1864,
+        "ParallelDraw": 2.0689,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 1.0835,
+        "CreateCommittedResource": 0.5828
+      },
+      "Background Worker #16": {
+        "ExecuteForegroundTask": 7.5804,
+        "Frame": 7.578,
+        "SceneRender": 7.5764,
+        "RenderGraphExecute": 7.5761,
+        "Scene": 7.5757,
+        "LumenSceneUpdate:": 7.5756,
+        "CopyCardsToSurfaceCache": 7.5755,
+        "PSOPrecache: Missed": 7.5754,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 7.5739,
+        "DiffuseIndirectAndAO": 2.3118,
+        "LumenScreenProbeGather": 2.3118,
+        "UpdateWorldRadianceCaches": 2.3117,
+        "PSOPrecache: Precached": 2.3103,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 2.3053,
+        "ParallelExecute (Async)": 0.4375,
+        "LumenSceneLighting%s": 0.3825,
+        "DirectLighting": 0.3049
+      },
+      "Background Worker #17": {
+        "ExecuteForegroundTask": 9.1594,
+        "RHI_Translate": 9.0963,
+        "Frame": 9.0929,
+        "SceneRender": 9.0928,
+        "RenderGraphExecute": 9.0927,
+        "Scene": 9.0925,
+        "ShadowDepths": 9.0925,
+        "Atlas": 9.0924,
+        "RenderDepthForLight": 9.0923,
+        "%s": 9.0916,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 5.7255,
+        "LumenSceneUpdate:": 5.6914,
+        "MeshCardCapture": 5.2885,
+        "ResizeIfNeeded::MemcpyResource": 4.5261,
+        "PSOPrecache: Precached": 4.526,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 4.5243,
+        "CopyCardsToSurfaceCache": 4.1674,
+        "PSOPrecache: Missed": 4.1645,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 4.1611,
+        "CreateCommittedResource": 1.1821
+      },
+      "Background Worker #18": {
+        "ExecuteForegroundTask": 8.61,
+        "RHI_Translate": 8.5333,
+        "Frame": 8.5241,
+        "SceneRender": 8.5239,
+        "RenderGraphExecute": 8.5237,
+        "Scene": 8.5233,
+        "DiffuseIndirectAndAO": 8.5203,
+        "LumenScreenProbeGather": 8.4733,
+        "LumenSceneUpdate:": 6.7469,
+        "RenderDeferredLighting": 6.0955,
+        "Lights": 6.0953,
+        "DirectLighting": 6.0953,
+        "UnbatchedLights": 6.0952,
+        "%s": 6.095,
+        "ShadowProjectionOnOpaque": 6.0948,
+        "DistanceFieldShadows": 6.0948,
+        "BeginRayTracedDistanceFieldShadow": 6.0946,
+        "CullDistanceFieldObjectsForLight %s": 6.0946,
+        "PSOPrecache: Missed": 6.0924,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 6.0904,
+        "BuildRenderingCommandsDeferred(Culling=%s)": 4.8341,
+        "PSOPrecache: Precached": 4.8338,
+        "MeshCardCapture": 3.2292,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 3.1726,
+        "UpdateWorldRadianceCaches": 0.7518
+      },
+      "Background Worker #19": {
+        "ExecuteForegroundTask": 4.8429,
+        "Frame": 4.8403,
+        "SceneRender": 4.8386,
+        "RenderGraphExecute": 4.8386,
+        "Scene": 4.8385,
+        "LumenSceneUpdate:": 4.8384,
+        "BuildRenderingCommands(Culling=%s)": 4.8383,
+        "PSOPrecache: Precached": 4.838,
+        "ShadowDepths": 4.7773,
+        "BuildRenderingCommandsDeferred(Culling=%s)": 4.7773,
+        "RHI_Translate": 3.1571,
+        "Atlas": 3.1513,
+        "RenderDepthForLight": 3.1513,
+        "%s": 3.1503,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 1.3989,
+        "ParallelExecute (Async)": 0.391,
+        "DiffuseIndirectAndAO": 0.3877,
+        "LumenScreenProbeGather": 0.3742,
+        "CreateCommittedResource": 0.3517,
+        "FSceneRenderProcessor::DeleteSceneRenderers": 0.2533
+      },
+      "Background Worker #2": {
+        "ExecuteForegroundTask": 8.3707,
+        "Frame": 8.3672,
+        "SceneRender": 8.3641,
+        "RenderGraphExecute": 8.3641,
+        "Scene": 8.364,
+        "RenderDeferredLighting": 8.3639,
+        "DiffuseIndirectAndAO": 8.3639,
+        "LumenReflections": 8.3639,
+        "PSOPrecache: Precached": 8.3638,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 8.3608,
+        "VolCloudReconstruction": 2.4114,
+        "PSOPrecache: Missed": 2.4091,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 2.4067,
+        "ParallelExecute (Async)": 0.482,
+        "RHI_Translate": 0.3488,
+        "ShadowDepths": 0.3436,
+        "Atlas": 0.3434,
+        "RenderDepthForLight": 0.3433,
+        "%s": 0.3431,
+        "ParallelDraw": 0.3375
+      },
+      "Background Worker #3": {
+        "ExecuteForegroundTask": 6.4853,
+        "Frame": 6.48,
+        "SceneRender": 6.4786,
+        "RenderGraphExecute": 6.4785,
+        "Scene": 6.4783,
+        "DiffuseIndirectAndAO": 6.4782,
+        "LumenScreenProbeGather": 6.478,
+        "PSOPrecache: Precached": 6.4774,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 6.4737,
+        "UpdateWorldRadianceCaches": 1.4425,
+        "ParallelExecute (Async)": 0.2894,
+        "PostProcessing": 0.2504
+      },
+      "Background Worker #4": {
+        "ExecuteForegroundTask": 5.8574,
+        "RHI_Translate": 5.7901,
+        "Frame": 5.7835,
+        "SceneRender": 5.7831,
+        "RenderGraphExecute": 5.7828,
+        "Scene": 5.7826,
+        "DiffuseIndirectAndAO": 5.0246,
+        "TranslucencyVolumeLighting": 5.0244,
+        "PSOPrecache: Precached": 5.0204,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 5.0171,
+        "ShadowDepths": 4.8285,
+        "BuildRenderingCommandsDeferred(Culling=%s)": 4.8284,
+        "LumenScreenProbeGather": 1.2853,
+        "ParallelExecute (Async)": 0.5416,
+        "Integrate": 0.2767
+      },
+      "Background Worker #5": {
+        "ExecuteForegroundTask": 5.497,
+        "RHI_Translate": 5.4574,
+        "Frame": 5.4505,
+        "SceneRender": 5.4504,
+        "RenderGraphExecute": 5.4503,
+        "Scene": 5.4501,
+        "LumenSceneUpdate:": 5.4499,
+        "MeshCardCapture": 5.2798,
+        "RenderDeferredLighting": 3.912,
+        "Lights": 3.9119,
+        "DirectLighting": 3.9117,
+        "UnbatchedLights": 3.9117,
+        "%s": 3.9116,
+        "ShadowProjectionOnOpaque": 3.9115,
+        "DistanceFieldShadows": 3.9113,
+        "BeginRayTracedDistanceFieldShadow": 3.9111,
+        "CullDistanceFieldObjectsForLight %s": 3.911,
+        "PSOPrecache: Precached": 3.9105,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 3.9082,
+        "BuildRenderingCommands(Culling=%s)": 3.6904,
+        "PSOPrecache: Missed": 3.4856,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 3.4834
+      },
+      "Background Worker #6": {
+        "ExecuteForegroundTask": 9.9523,
+        "Frame": 9.9478,
+        "SceneRender": 9.9467,
+        "RenderGraphExecute": 9.9466,
+        "Scene": 9.9466,
+        "LumenSceneUpdate:": 9.9465,
+        "CopyCardsToSurfaceCache": 9.9464,
+        "PSOPrecache: Missed": 9.9464,
+        "FD3D12DynamicRHI::RHICreateGraphicsPipelineState": 9.9444,
+        "FRDGBuilder::CreateUniformBuffers": 0.836,
+        "FRDGBuilder::SetupDispatchPassExecute": 0.2739
+      },
+      "Background Worker #7": {
+        "ExecuteForegroundTask": 9.8045,
+        "Frame": 9.7995,
+        "SceneRender": 9.7978,
+        "RenderGraphExecute": 9.7978,
+        "Scene": 9.7977,
+        "ShadowDepths": 9.7976,
+        "BuildRenderingCommandsDeferred(Culling=%s)": 9.7973,
+        "PSOPrecache: Precached": 9.7961,
+        "RHI_Translate": 5.9862,
+        "BasePass": 5.9103,
+        "EditorPrimitives": 5.9093,
+        "\"DistanceFields\"": 0.6315,
+        "UpdateDistanceFieldAtlas": 0.6311,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 0.6289,
+        "ParallelExecute (Async)": 0.4919,
+        "RenderDeferredLighting": 0.4857,
+        "DiffuseIndirectAndAO": 0.4013,
+        "LumenReflections": 0.4009
+      },
+      "Background Worker #8": {
+        "ExecuteForegroundTask": 9.6276,
+        "Frame": 9.6243,
+        "SceneRender": 9.6231,
+        "RenderGraphExecute": 9.623,
+        "Scene": 9.6229,
+        "BuildRenderingCommandsDeferred(Culling=%s)": 9.6229,
+        "PSOPrecache: Precached": 9.6227,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 9.6217,
+        "RHI_Translate": 6.9036,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 3.3332,
+        "RenderDeferredLighting": 1.6202,
+        "Lights": 1.1178,
+        "DirectLighting": 1.1157,
+        "UnbatchedLights": 1.1138,
+        "%s": 1.1118,
+        "ShadowProjectionOnOpaque": 1.095,
+        "DistanceFieldShadows": 1.0579,
+        "BeginRayTracedDistanceFieldShadow": 0.9404,
+        "CullDistanceFieldObjectsForLight %s": 0.8259,
+        "DiffuseIndirectAndAO": 0.4845,
+        "LumenReflections": 0.4828,
+        "CreateCommittedResource": 0.3866,
+        "ParallelExecute (Async)": 0.3683,
+        "LumenSceneUpdate:": 0.3655,
+        "MeshCardCapture": 0.2764
+      },
+      "Background Worker #9": {
+        "ExecuteForegroundTask": 10.3434,
+        "Frame": 10.3415,
+        "SceneRender": 10.3405,
+        "RenderGraphExecute": 10.3405,
+        "\"DistanceFields\"": 10.3404,
+        "UpdateDistanceFieldAtlas": 10.3397,
+        "ResizeIfNeeded::MemcpyResource": 10.3394,
+        "PSOPrecache: Precached": 10.3394,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 10.3385,
+        "RHI_Translate": 4.9685,
+        "Scene": 4.9632,
+        "ShadowDepths": 4.963,
+        "Atlas": 4.963,
+        "RenderDepthForLight": 4.9629,
+        "%s": 4.9626,
+        "D3D12Device::CreateDescriptorHeap(Thread Local - Online Sampler Heap, 2048)": 3.0686,
+        "ParallelDraw": 1.8557,
+        "CreateCommittedResource": 0.6306,
+        "ParallelExecute (Async)": 0.3648,
+        "PostProcessing": 0.3566
+      },
+      "Foreground Worker #0": {
+        "ExecuteForegroundTask": 9.0216,
+        "Frame": 9.0192,
+        "SceneRender": 9.018,
+        "RenderGraphExecute": 9.0179,
+        "\"DistanceFields\"": 9.0179,
+        "UpdateDistanceFieldAtlas": 9.0178,
+        "PSOPrecache: Precached": 9.0177,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 9.0161,
+        "FRDGBuilder::ProcessAsyncSetupQueue": 0.6896,
+        "RHI_Translate": 0.6527,
+        "Scene": 0.649,
+        "EndOfPipeTask": 0.5572,
+        "EndOfPipeTask_RHIEndFrame": 0.5565,
+        "UE::RHI::GPUProfiler::ProcessEvents": 0.5543,
+        "FDeferredShadingSceneRenderer_BeginUpdateLumenSceneTasks": 0.4223,
+        "FRDGBuilder::SubmitBufferUploads": 0.3562,
+        "FRDGBuilder::FinalizeResources": 0.2243,
+        "Allocate": 0.2211
+      },
+      "Foreground Worker #1": {
+        "ExecuteForegroundTask": 10.4518,
+        "Frame": 10.4503,
+        "SceneRender": 10.4364,
+        "RenderGraphExecute": 10.4364,
+        "Scene": 10.4363,
+        "BuildRenderingCommandsDeferred(Culling=%s)": 10.4362,
+        "PSOPrecache: Precached": 10.4362,
+        "FD3D12DynamicRHI::RHICreateComputePipelineState": 10.4352,
+        "RHI_Translate": 5.36,
+        "VolumetricCloudShadow": 3.3636,
+        "LumenSceneUpdate:": 1.63,
+        "BasePass": 0.3575,
+        "ParallelDraw": 0.3489,
+        "PrePass %s %s": 0.259,
+        "SkyAtmosphereLUTs": 0.2399
+      }
+    }
+  },
+  "Raster": {
+    "hitch": {
+      "index": 132,
+      "start": "2.9981095",
+      "end": "3.0525348",
+      "frame": {
+        "step": "133",
+        "elapsed_ms": "752.208",
+        "frame_ms": "54.425",
+        "gpu_ms": "2.813",
+        "live_tiles": "5",
+        "staged": "0",
+        "queue": "2",
+        "working_mib": "2103",
+        "cook_submit_ms": "0.0000",
+        "swap_ms": "0.0000",
+        "water_ms": "0.0000",
+        "pacing_target_us": "0",
+        "pacing_rounds": "24",
+        "pacing_requested_us": "0",
+        "edit_limit_fps": "0"
+      }
+    },
+    "settings": {
+      "actions": 32,
+      "trees": 377,
+      "damaged": 9,
+      "width": 2560,
+      "height": 1440,
+      "screen": 100.0,
+      "vsync": 0,
+      "hardware": 0,
+      "lumen": 0,
+      "aa": 0
+    },
+    "gpu": {
+      "GPU0-Compute0/Frame": [
+        101,
+        3.6076,
+        4.1698,
+        4.5457,
+        4.8549
+      ],
+      "Frame": [
+        101,
+        3.5718,
+        4.2621,
+        4.6044,
+        4.6376
+      ],
+      "SceneRender": [
+        101,
+        3.503,
+        4.16,
+        4.533,
+        4.5733
+      ],
+      "Scene": [
+        101,
+        3.0806,
+        3.6221,
+        3.6647,
+        4.1552
+      ],
+      "RenderGraphExecute": [
+        201,
+        2.8169,
+        3.8459,
+        4.365,
+        4.4285
+      ],
+      "GPU0-Compute0/SceneRender": [
+        101,
+        2.727,
+        3.3382,
+        3.5493,
+        3.8707
+      ],
+      "GPU0-Compute0/Scene": [
+        101,
+        1.537,
+        1.9272,
+        2.0398,
+        2.2364
+      ],
+      "GPU0-Compute0/GPUSkinCache": [
+        100,
+        1.1428,
+        1.6568,
+        1.8045,
+        1.8278
+      ],
+      "GPU0-Compute0/RenderGraphExecute": [
+        201,
+        1.0475,
+        1.924,
+        2.0619,
+        2.2917
+      ],
+      "BasePass": [
+        101,
+        0.5642,
+        0.7663,
+        0.906,
+        0.9091
+      ],
+      "ShadowDepths": [
+        100,
+        0.5282,
+        0.7825,
+        0.8737,
+        1.0646
+      ],
+      "Atlas": [
+        100,
+        0.4806,
+        0.7355,
+        0.8284,
+        1.0073
+      ],
+      "RenderDepthForLight": [
+        100,
+        0.4689,
+        0.7238,
+        0.8156,
+        0.9954
+      ],
+      "LightCompositionTasks_PreLighting": [
+        100,
+        0.3064,
+        0.3105,
+        0.3114,
+        0.3123
+      ],
+      "GPU0-Compute0/FXSystemPreRender": [
+        100,
+        0.262,
+        0.5734,
+        0.6965,
+        0.6983
+      ],
+      "PostProcessing": [
+        100,
+        0.2488,
+        0.2704,
+        0.6052,
+        0.6062
+      ],
+      "GPU0-Compute0/VolumetricCloudShadow": [
+        101,
+        0.2396,
+        0.5417,
+        0.6943,
+        0.6972
+      ],
+      "GPU0-Compute0/PrepareImageBasedVRS": [
+        100,
+        0.2161,
+        0.2888,
+        0.3001,
+        0.3185
+      ],
+      "GPU0-Compute0/ContrastAdaptiveShading": [
+        100,
+        0.213,
+        0.285,
+        0.298,
+        0.3165
+      ],
+      "PrePass %s %s": [
+        100,
+        0.1629,
+        0.3814,
+        0.4722,
+        0.7216
+      ],
+      "RenderDeferredLighting": [
+        200,
+        0.1464,
+        0.1915,
+        0.1956,
+        0.5437
+      ],
+      "ReflectionIndirect": [
+        100,
+        0.127,
+        0.1321,
+        0.1382,
+        0.1454
+      ],
+      "ScreenSpace": [
+        300,
+        0.1259,
+        0.1588,
+        0.1598,
+        0.1659
+      ],
+      "VolumetricCloudShadow": [
+        101,
+        0.1178,
+        0.3795,
+        0.5031,
+        0.5204
+      ],
+      "Lights": [
+        100,
+        0.1178,
+        0.1239,
+        0.126,
+        0.4731
+      ],
+      "DirectLighting": [
+        100,
+        0.1178,
+        0.1239,
+        0.126,
+        0.4731
+      ],
+      "UnbatchedLights": [
+        100,
+        0.1178,
+        0.1239,
+        0.126,
+        0.4731
+      ],
+      "%s": [
+        700,
+        0.1074,
+        0.2,
+        0.3948,
+        0.6614
+      ],
+      "Bloom": [
+        100,
+        0.0814,
+        0.086,
+        0.0908,
+        0.0915
+      ],
+      "SkyAtmosphereLUTs": [
+        101,
+        0.0788,
+        0.109,
+        0.1176,
+        0.1263
+      ],
+      "ReflectionEnvironment": [
+        100,
+        0.0676,
+        0.0697,
+        0.0778,
+        0.0829
+      ],
+      "ParallelDraw": [
+        1187,
+        0.0538,
+        0.4609,
+        0.4666,
+        0.8163
+      ],
+      "Translucency": [
+        100,
+        0.0498,
+        0.0824,
+        0.3177,
+        0.4206
+      ],
+      "RenderVelocities(%s)": [
+        100,
+        0.0485,
+        0.0556,
+        0.0606,
+        0.0897
+      ],
+      "VolumetricCloud": [
+        100,
+        0.0461,
+        0.0492,
+        0.0522,
+        0.0532
+      ],
+      "GPU0-Compute0/CaptureConvolveSkyEnvMap": [
+        101,
+        0.039,
+        0.086,
+        0.0983,
+        0.1065
+      ],
+      "TranslucencyLightingVolume": [
+        100,
+        0.0389,
+        0.041,
+        0.0461,
+        0.0481
+      ],
+      "GPU0-Compute0/Capture": [
+        60,
+        0.0369,
+        0.0809,
+        0.0819,
+        0.083
+      ],
+      "ShadowProjectionOnOpaque": [
+        100,
+        0.0358,
+        0.0379,
+        0.0379,
+        0.3799
+      ],
+      "Shadows": [
+        100,
+        0.0358,
+        0.0379,
+        0.0379,
+        0.3799
+      ],
+      "TAA": [
+        100,
+        0.0358,
+        0.0379,
+        0.0379,
+        0.0389
+      ],
+      "RenderTranslucency": [
+        100,
+        0.0329,
+        0.048,
+        0.0543,
+        0.2948
+      ],
+      "GPU0-Compute0/SkyAtmosphereLUTs": [
+        101,
+        0.0318,
+        0.1864,
+        0.2089,
+        0.2161
+      ],
+      "GPU0-Compute0/SkyAtmosphere::DistantSkyLightLut": [
+        101,
+        0.0297,
+        0.1833,
+        0.2068,
+        0.214
+      ],
+      "EndDrawingViewport": [
+        100,
+        0.0265,
+        0.0308,
+        0.0346,
+        0.0366
+      ]
+    },
+    "cpu": {
+      "Sync_RenderingThread": [
+        100,
+        1.5416,
+        1.9635,
+        2.2046,
+        2.4683
+      ],
+      "GameThreadWaitForTask": [
+        100,
+        1.5287,
+        1.9505,
+        2.1852,
+        2.4175
+      ],
+      "WaitForVisibilityTasks": [
+        100,
+        0.4078,
+        0.7573,
+        0.8287,
+        0.8441
+      ],
+      "D3D12_Present": [
+        100,
+        0.2855,
+        0.3385,
+        0.3987,
+        0.4073
+      ],
+      "Submission_Wait": [
+        100,
+        0.1864,
+        0.4825,
+        0.5832,
+        0.6042
+      ]
+    },
+    "overlaps": {
+      "GPU0-Graphics0": {
+        "Frame": 49.2029,
+        "EndDrawingViewport": 49.1869,
+        "SceneRender": 4.8162,
+        "RenderGraphExecute": 4.688,
+        "Scene": 4.3407,
+        "BasePass": 1.7684,
+        "ParallelDraw": 1.6555,
+        "RenderDeferredLighting": 0.5949,
+        "Lights": 0.5478,
+        "DirectLighting": 0.5478,
+        "UnbatchedLights": 0.5478,
+        "%s": 0.5478,
+        "ShadowDepths": 0.517,
+        "Atlas": 0.4596,
+        "RenderDepthForLight": 0.4486,
+        "LightCompositionTasks_PreLighting": 0.3019,
+        "GPUSkinCache": 0.283,
+        "PostProcessing": 0.2468
+      },
+      "GPU0-Compute0": {
+        "Frame": 49.2049,
+        "RenderGraphExecute": 49.2038,
+        "SceneRender": 2.6972,
+        "Scene": 2.6061,
+        "GPUSkinCache": 2.4764,
+        "FXSystemPreRender": 0.3891,
+        "PrepareImageBasedVRS": 0.255,
+        "ContrastAdaptiveShading": 0.2529,
+        "SkyAtmosphereLUTs": 0.2202,
+        "SkyAtmosphere::DistantSkyLightLut": 0.2171
+      },
+      "Game Frames": {
+        "Game Frame 132": 53.5864,
+        "Game Frame 133": 0.8241
+      },
+      "Rendering Frames": {
+        "Rendering Frame 131": 53.4853,
+        "Rendering Frame 132": 0.9367
+      },
+      "GameThread": {
+        "FEngineLoop::Tick": 53.5876,
+        "Frame": 53.5871,
+        "Sync_RenderingThread": 51.3574,
+        "GameThreadWaitForTask": 51.3275,
+        "Tick_Engine": 1.084,
+        "UWorld_Tick": 0.6742,
+        "FViewport_Draw": 0.6128,
+        "Slate::Tick (Platform and Input)": 0.53,
+        "Slate::TickPlatform": 0.529,
+        "Slate::Tick (Time and Widgets)": 0.344,
+        "Slate::DrawWindows": 0.3191,
+        "TickCompletionEvents": 0.2901,
+        "ProcessUntilTasksComplete": 0.2887,
+        "WaitForTasks": 0.2414,
+        "BeginRenderingViewFamily": 0.2307
+      },
+      "RHIInterruptThread": {
+        "InterruptQueue_Process": 0.3926
+      },
+      "RHISubmissionThread": {
+        "SubmissionQueue_Process": 49.617,
+        "ExecuteCommandList": 47.5374,
+        "FD3D12Queue::ExecuteCommandLists": 0.2691
+      },
+      "RHIThread": {
+        "RHI_Translate": 47.6098,
+        "Frame": 47.605,
+        "EndDrawingViewport": 47.6037,
+        "End_Rendering": 47.5743,
+        "Submission_Wait": 47.086,
+        "FTaskBase::WaitWithNamedThreadsSupport": 47.0854,
+        "FTaskBase::WaitImpl_StateChangeEvent_WaitFor": 47.0806,
+        "WaitForTasks": 0.5644,
+        "RenderGraphExecute": 0.4067,
+        "SceneRender": 0.4067,
+        "D3D12_Present": 0.364
+      },
+      "RenderThread 0": {
+        "Frame": 53.4763,
+        "SceneRender": 53.1206,
+        "FDeferredShadingSceneRenderer_Render": 52.2966,
+        "Scene": 52.2893,
+        "VisibilityCommands": 50.3549,
+        "FDeferredShadingSceneRenderer_InitViews": 50.3535,
+        "ProcessVisibilityTasks": 50.3492,
+        "WaitForVisibilityTasks": 50.3299,
+        "WaitUntilTasksComplete": 50.3292,
+        "WaitForTasks": 50.3056,
+        "RenderGraphExecute": 0.7704,
+        "CommitFinalPipelineState": 0.3598,
+        "FRDGBuilder::ExecutePasses": 0.3243,
+        "FScene_UpdateAllPrimitiveSceneInfos": 0.3074,
+        "UpdateAllPrimitiveSceneInfos": 0.286,
+        "FSceneRenderer::RenderShadowDepthMaps": 0.2423,
+        "FSceneRenderer_RenderShadowDepthMaps": 0.2422,
+        "ShadowDepths": 0.2417,
+        "PostProcessing": 0.2049
+      },
+      "RHIFrameFlipStatTrackingRunnable": {
+        "IDXGIOutput::WaitForVBlank_NoBusyWait": 16.9224
+      },
+      "Background Worker #0": {
+        "ExecuteForegroundTask": 0.2344
+      },
+      "Background Worker #1": {
+        "ExecuteForegroundTask": 0.3972,
+        "RHI_Translate": 0.3572,
+        "Frame": 0.3359,
+        "SceneRender": 0.3358,
+        "RenderGraphExecute": 0.3358,
+        "Scene": 0.3357,
+        "ShadowDepths": 0.3356,
+        "Atlas": 0.3356,
+        "RenderDepthForLight": 0.3355,
+        "%s": 0.3355,
+        "ParallelDraw": 0.335
+      },
+      "Background Worker #11": {
+        "ExecuteForegroundTask": 0.7279,
+        "RHI_Translate": 0.7045,
+        "Frame": 0.6987,
+        "SceneRender": 0.6987,
+        "RenderGraphExecute": 0.6986,
+        "Scene": 0.6985,
+        "PostProcessing": 0.5617,
+        "Bloom": 0.3195,
+        "PrePass %s %s": 0.2461,
+        "ParallelDraw": 0.2373
+      },
+      "Background Worker #12": {
+        "ExecuteBackgroundTask": 54.4253,
+        "Sdf_NativeMesh": 39.9053,
+        "Sdf_ConvertTile": 14.3613,
+        "ParallelFor": 14.3607,
+        "ParallelFor Task": 14.3454,
+        "Sdf_ConvertPart": 14.3436,
+        "Sdf_CaveBrick": 3.243
+      },
+      "Background Worker #14": {
+        "ExecuteForegroundTask": 0.383,
+        "RHI_Translate": 0.2154,
+        "Frame": 0.2068,
+        "SceneRender": 0.2068,
+        "RenderGraphExecute": 0.2066,
+        "Scene": 0.2065,
+        "ShadowDepths": 0.2065,
+        "Atlas": 0.2064,
+        "RenderDepthForLight": 0.2064,
+        "%s": 0.2062,
+        "ParallelDraw": 0.2014
+      },
+      "Background Worker #15": {
+        "ExecuteForegroundTask": 50.101,
+        "OcclusionCullPipe": 50.0985,
+        "GPUBound_WaitingForGPUForOcclusionQueries_SeeGPUTrack": 50.0551,
+        "RHIGetRenderQueryResult_GPU_Wait": 50.0539,
+        "SyncPoint_Wait": 50.052,
+        "FTaskBase::WaitWithNamedThreadsSupport": 50.0514,
+        "FTaskBase::WaitImpl_StateChangeEvent_WaitFor": 50.0504,
+        "Oversubscription": 50.0502,
+        "RHI_Translate": 0.3282,
+        "Frame": 0.3278,
+        "SceneRender": 0.3278,
+        "RenderGraphExecute": 0.3278,
+        "Scene": 0.3278,
+        "PostProcessing": 0.2629
+      },
+      "Background Worker #16": {
+        "ExecuteForegroundTask": 0.3271,
+        "OcclusionCullPipe": 0.3246,
+        "GPUBound_WaitingForGPUForOcclusionQueries_SeeGPUTrack": 0.3207,
+        "RHIGetRenderQueryResult_GPU_Wait": 0.3206,
+        "SyncPoint_Wait": 0.3193,
+        "FTaskBase::WaitWithNamedThreadsSupport": 0.3168,
+        "FTaskBase::WaitImpl_StateChangeEvent_WaitFor": 0.314,
+        "Oversubscription": 0.3128
+      },
+      "Background Worker #18": {
+        "ExecuteForegroundTask": 0.4009,
+        "RHI_Translate": 0.3994,
+        "Frame": 0.399,
+        "SceneRender": 0.399,
+        "RenderGraphExecute": 0.399,
+        "Scene": 0.3989
+      },
+      "Background Worker #2": {
+        "ExecuteForegroundTask": 0.3121,
+        "RHI_Translate": 0.271,
+        "Frame": 0.2517,
+        "SceneRender": 0.2517,
+        "RenderGraphExecute": 0.2516,
+        "Scene": 0.2516,
+        "ShadowDepths": 0.2515,
+        "Atlas": 0.2515,
+        "RenderDepthForLight": 0.2514,
+        "%s": 0.2514,
+        "ParallelDraw": 0.2509
+      },
+      "Background Worker #3": {
+        "ExecuteForegroundTask": 4.6547,
+        "Sdf_ChaosCook": 4.6469
+      },
+      "Background Worker #4": {
+        "ExecuteForegroundTask": 0.4608,
+        "RHI_Translate": 0.2901,
+        "Frame": 0.2843,
+        "SceneRender": 0.2843,
+        "RenderGraphExecute": 0.2841,
+        "Scene": 0.2841,
+        "ShadowDepths": 0.284
+      },
+      "Background Worker #5": {
+        "ExecuteForegroundTask": 0.2539
+      },
+      "Background Worker #6": {
+        "ExecuteForegroundTask": 0.3967,
+        "RHI_Translate": 0.3639,
+        "Frame": 0.3412,
+        "SceneRender": 0.3412,
+        "RenderGraphExecute": 0.3411,
+        "Scene": 0.341,
+        "ShadowDepths": 0.341,
+        "Atlas": 0.341,
+        "RenderDepthForLight": 0.3409,
+        "%s": 0.3409,
+        "ParallelDraw": 0.3404
+      },
+      "Background Worker #7": {
+        "ExecuteForegroundTask": 3.9394,
+        "Sdf_ChaosCook": 3.9264
+      },
+      "Background Worker #9": {
+        "ExecuteForegroundTask": 0.6156,
+        "RHI_Translate": 0.5603,
+        "Frame": 0.5538,
+        "SceneRender": 0.5537,
+        "RenderGraphExecute": 0.5536,
+        "Scene": 0.5536,
+        "MeshDrawCommandPassSetupTask": 0.2157
+      },
+      "Background Worker (Standby #0)": {
+        "ExecuteForegroundTask": 0.3382,
+        "RHI_Translate": 0.2942,
+        "Frame": 0.2907,
+        "SceneRender": 0.2906,
+        "RenderGraphExecute": 0.2906,
+        "Scene": 0.2905,
+        "ShadowDepths": 0.2905,
+        "Atlas": 0.2904,
+        "RenderDepthForLight": 0.2904,
+        "%s": 0.2904,
+        "ParallelDraw": 0.2899
+      },
+      "Foreground Worker #0": {
+        "ExecuteForegroundTask": 0.5525,
+        "RHI_Translate": 0.4944,
+        "Frame": 0.4855,
+        "SceneRender": 0.4855,
+        "RenderGraphExecute": 0.4855,
+        "Scene": 0.4854,
+        "FSceneRenderProcessor::DeleteSceneRenderers": 0.3573,
+        "SkyAtmosphereLUTs": 0.2588,
+        "MeshDrawCommandPassSetupTask": 0.212
+      },
+      "Foreground Worker #1": {
+        "ExecuteForegroundTask": 32.6454,
+        "Sdf_ChaosCook": 32.6231,
+        "EndOfPipeTask": 0.4158,
+        "EndOfPipeTask_RHIEndFrame": 0.4147,
+        "UE::RHI::GPUProfiler::ProcessEvents": 0.4109,
+        "RHI_Translate": 0.3351,
+        "Frame": 0.3317,
+        "SceneRender": 0.3317,
+        "RenderGraphExecute": 0.3317,
+        "Scene": 0.3315
+      }
+    }
+  }
+}

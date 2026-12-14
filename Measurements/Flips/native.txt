@@ -1,0 +1,27 @@
+Test project C:/Dev/GitDev/unreal_sdf_craft/Intermediate/Native-12.8
+      Start  1: AdaptiveGpuPacing
+ 1/11 Test  #1: AdaptiveGpuPacing ................   Passed    0.01 sec
+      Start  2: DeviceRefinementRounds
+ 2/11 Test  #2: DeviceRefinementRounds ...........   Passed    0.15 sec
+      Start  3: AdaptiveSceneUpload
+ 3/11 Test  #3: AdaptiveSceneUpload ..............   Passed    0.13 sec
+      Start  4: CudaD3D12TerrainTransfer
+ 4/11 Test  #4: CudaD3D12TerrainTransfer .........   Passed    1.85 sec
+      Start  5: StreamingTileParity
+ 5/11 Test  #5: StreamingTileParity ..............   Passed    3.13 sec
+      Start  6: AdaptiveFlipParity
+ 6/11 Test  #6: AdaptiveFlipParity ...............   Passed    1.37 sec
+      Start  7: RefinementShapeParity
+ 7/11 Test  #7: RefinementShapeParity ............   Passed    0.14 sec
+      Start  8: TerrainMesherProductionOracle
+ 8/11 Test  #8: TerrainMesherProductionOracle ....   Passed    1.52 sec
+      Start  9: SDFWorldAndGPU
+ 9/11 Test  #9: SDFWorldAndGPU ...................   Passed    3.14 sec
+      Start 10: RuntimeSDFWorldAndGPU
+10/11 Test #10: RuntimeSDFWorldAndGPU ............   Passed    3.76 sec
+      Start 11: CpuMeshAndCoordinates
+11/11 Test #11: CpuMeshAndCoordinates ............   Passed    0.03 sec
+
+100% tests passed out of 11
+
+Total Test time (real) =  15.24 sec

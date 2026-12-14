@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SdfCraft · Streaming and rendering</title>
+<style>
+*{box-sizing:border-box}body{background:#111b1c;color:#f5f3e9;max-width:1328px;padding:0 24px;margin:2rem auto;font:16px/1.55 system-ui}
+h1{font-size:clamp(25px,4vw,40px);letter-spacing:-.04em;margin:0}small{letter-spacing:.14em;color:#ffc17b}nav,header,.controls{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center;margin:.85rem 0}
+header{justify-content:space-between}a,output{color:#a8dbc4}select,button{background:#213334;border:1px solid #465e5e;color:inherit;border-radius:5px;font:inherit;padding:.33rem .66rem;cursor:pointer}
+button[aria-pressed=true]{background:#b2ead4;color:#142a26}
+p{color:#bccdcb;margin:.45rem 0}.controls label:not([hidden]){display:grid;gap:3px;font-size:.88rem}#scene{min-width:14em}#stage{position:relative;background:#0a1212;aspect-ratio:16/9;overflow:hidden;border-radius:6px;isolation:isolate}
+img{display:block;width:100%;height:100%;position:absolute;inset:0}#split{accent-color:#adf2d2;width:min(300px,46vw)}#divider{position:absolute;top:0;bottom:0;width:2px;background:#ecffef;box-shadow:0 0 4px #000;pointer-events:none}
+#labels{display:flex;justify-content:space-between;color:#ecf1e9;margin-bottom:6px}#b{clip-path:inset(0 0 0 50%)}footer{margin-top:1.1rem}button:hover{border-color:#ffc17b}
+</style>
+<small>SDFCRAFT &nbsp; / &nbsp; WORLD STREAMING</small>
+<header><h1>Workshop field tests</h1><output id="totals"></output></header>
+<div class="controls"><label>Comparison<select id="scene"></select></label>
+<label>Frame<select id="frame"></select></label><label id="passes">Rendering pass<select id="pass"></select></label></div>
+<div id="labels"><span id="left"></span><span id="right"></span></div>
+<div id="stage"><img id="a" alt=""><img id="b" alt=""><div id="divider"></div></div>
+<nav><button id="first">Left</button><input type="range" id="split" min="0" max="100" value="50" aria-label="Image divider"><button id="last">Right</button>
+<button id="prev">← Previous frame</button><button id="next">Next frame →</button></nav>
+<p id="note"></p>
+<footer><nav><a href="summary.json">Results</a><a href="deltas.csv">Pixel changes</a><a href="Direct/events.csv">Streaming events</a><a href="Direct/result.txt">Collision and teardown</a><a href="Hardware/frames.csv">Camera samples</a><a href="visibility.csv">Visibility replay</a><a href="Before/deltas.csv">Before the seam fix</a></nav></footer>
+<script>
+const report={"Direct": {"returnMiB": [1995, 2056, 2114], "evicted": 30, "staleEdits": 6, "staleBuilds": 3, "urgent": 6, "publications": 15, "batches": 69, "reused": 61, "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"}, "Host": {"returnMiB": [2435, 2504, 2564], "evicted": 30, "staleEdits": 6, "staleBuilds": 3, "urgent": 6, "publications": 15, "batches": 69, "reused": 0, "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"}, "Recovery": {"returnMiB": [2038, 2096, 2151], "evicted": 30, "staleEdits": 6, "staleBuilds": 3, "urgent": 6, "publications": 15, "batches": 69, "reused": 61, "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"}, "Match": {"mode": "Hardware", "queries": 1, "tileQueries": 0, "traceMeshes": 486, "images": 9}, "Hardware": {"mode": "Hardware", "queries": 1, "tileQueries": 0, "traceMeshes": 328, "images": 37}, "Reference": {"mode": "Hardware", "queries": 0, "tileQueries": 0, "traceMeshes": 328, "images": 37}, "Software": {"mode": "Software", "queries": 1, "tileQueries": 0, "traceMeshes": 0, "images": 37}, "Raster": {"mode": "Raster", "queries": 1, "tileQueries": 0, "traceMeshes": 0, "images": 37}, "SoftwareScene": {"mode": "Software", "queries": 1, "tileQueries": 0, "traceMeshes": 0, "override": "r.Lumen.Visualize = \"3\"", "images": 23}, "SoftwareReflections": {"mode": "Software", "queries": 1, "tileQueries": 0, "traceMeshes": 0, "override": "r.Lumen.Visualize = \"4\"", "images": 23}, "HardwareScene": {"mode": "Hardware", "queries": 1, "tileQueries": 0, "traceMeshes": 160, "override": "r.Lumen.Visualize = \"3\"", "images": 23}, "HardwareReflections": {"mode": "Hardware", "queries": 1, "tileQueries": 0, "traceMeshes": 160, "override": "r.Lumen.Visualize = \"4\"", "images": 23}, "NoShadows": {"mode": "Hardware", "queries": 1, "tileQueries": 0, "traceMeshes": 160, "override": "ShowFlag.DynamicShadows = \"0\"", "images": 23}, "NoTrees": {"mode": "Hardware", "queries": 1, "tileQueries": 0, "traceMeshes": 160, "images": 23}, "SceneDepth": {"mode": "Hardware", "queries": 1, "tileQueries": 0, "traceMeshes": 320, "override": "r.BufferVisualizationTarget = \"SceneDepth\"", "images": 23}, "Velocity": {"mode": "Hardware", "queries": 1, "tileQueries": 0, "traceMeshes": 320, "override": "r.BufferVisualizationTarget = \"Velocity\"", "images": 23}}, el=id=>document.getElementById(id);
+const backends=['Hardware','Software','Raster'];
+const modes=backends.concat(['HardwareScene','SoftwareScene','HardwareReflections','SoftwareReflections','SceneDepth','Velocity','NoShadows','NoTrees']);
+const motion=Array.from({length:9},(_,i)=>'Move'+String(i*4).padStart(2,'0'));
+const states=['Base','CutFirst','Cut','UndoFirst','Undo','ReloadFirst','Reload'];
+const files=new Set(["Before/SoftwareReflections/TreeBase", "Before/SoftwareReflections/TreeCut", "Before/SoftwareReflections/TreeReload", "Before/SoftwareReflections/TreeUndo", "Before/SoftwareScene/TreeBase", "Before/SoftwareScene/TreeCut", "Before/SoftwareScene/TreeReload", "Before/SoftwareScene/TreeUndo", "Hardware/Dark", "Hardware/Dusk", "Hardware/Lit", "Hardware/Move00", "Hardware/Move04", "Hardware/Move08", "Hardware/Move12", "Hardware/Move16", "Hardware/Move20", "Hardware/Move24", "Hardware/Move28", "Hardware/Move32", "Hardware/Restored", "Hardware/SupportGone", "Hardware/TreeBase", "Hardware/TreeCut", "Hardware/TreeCutFirst", "Hardware/TreeReload", "Hardware/TreeReloadFirst", "Hardware/TreeUndo", "Hardware/TreeUndoFirst", "Hardware/WallBase", "Hardware/WallCut", "Hardware/WallCutFirst", "Hardware/WallReload", "Hardware/WallReloadFirst", "Hardware/WallUndo", "Hardware/WallUndoFirst", "Hardware/Water00", "Hardware/Water10", "Hardware/Water20", "Hardware/Water30", "Hardware/Water40", "Hardware/Water50", "Hardware/Water60", "Hardware/Water70", "Hardware/Water80", "HardwareReflections/Move00", "HardwareReflections/Move16", "HardwareReflections/TreeBase", "HardwareReflections/TreeCut", "HardwareReflections/TreeReload", "HardwareReflections/TreeUndo", "HardwareReflections/WallBase", "HardwareReflections/WallCut", "HardwareReflections/WallReload", "HardwareReflections/WallUndo", "HardwareScene/Move00", "HardwareScene/Move16", "HardwareScene/TreeBase", "HardwareScene/TreeCut", "HardwareScene/TreeReload", "HardwareScene/TreeUndo", "HardwareScene/WallBase", "HardwareScene/WallCut", "HardwareScene/WallReload", "HardwareScene/WallUndo", "Match/Bridge", "Match/Classic", "Match/Cove", "Match/DryTunnel", "Match/Generated", "Match/Procedural", "Match/Tunnel", "Match/Watchtower", "Match/Workshop", "NoShadows/Move00", "NoShadows/Move16", "NoShadows/TreeBase", "NoShadows/TreeCut", "NoShadows/TreeReload", "NoShadows/TreeUndo", "NoShadows/WallBase", "NoShadows/WallCut", "NoShadows/WallReload", "NoShadows/WallUndo", "NoTrees/Move00", "NoTrees/Move16", "NoTrees/TreeBase", "NoTrees/TreeCut", "NoTrees/TreeReload", "NoTrees/TreeUndo", "NoTrees/WallBase", "NoTrees/WallCut", "NoTrees/WallReload", "NoTrees/WallUndo", "Raster/Move00", "Raster/Move16", "Raster/TreeBase", "Raster/TreeCut", "Raster/TreeReload", "Raster/TreeUndo", "Raster/WallBase", "Raster/WallCut", "Raster/WallReload", "Raster/WallUndo", "Reference/Move00", "Reference/Move04", "Reference/Move08", "Reference/Move12", "Reference/Move16", "Reference/Move20", "Reference/Move24", "Reference/Move28", "Reference/Move32", "Replay/One1/View029", "Replay/One1/View094", "Replay/One1/View095", "Replay/Reference/View029", "Replay/Reference/View094", "Replay/Reference/View095", "Replay/Two1/View029", "Replay/Two1/View094", "Replay/Two1/View095", "SceneDepth/Move00", "SceneDepth/Move16", "SceneDepth/TreeBase", "SceneDepth/TreeCut", "SceneDepth/TreeCutFirst", "SceneDepth/TreeReload", "SceneDepth/TreeReloadFirst", "SceneDepth/TreeUndo", "SceneDepth/TreeUndoFirst", "SceneDepth/WallBase", "SceneDepth/WallCut", "SceneDepth/WallCutFirst", "SceneDepth/WallReload", "SceneDepth/WallReloadFirst", "SceneDepth/WallUndo", "SceneDepth/WallUndoFirst", "Software/Move00", "Software/Move16", "Software/TreeBase", "Software/TreeCut", "Software/TreeReload", "Software/TreeUndo", "Software/WallBase", "Software/WallCut", "Software/WallReload", "Software/WallUndo", "SoftwareReflections/Move00", "SoftwareReflections/Move16", "SoftwareReflections/TreeBase", "SoftwareReflections/TreeCut", "SoftwareReflections/TreeReload", "SoftwareReflections/TreeUndo", "SoftwareReflections/WallBase", "SoftwareReflections/WallCut", "SoftwareReflections/WallReload", "SoftwareReflections/WallUndo", "SoftwareScene/Move00", "SoftwareScene/Move16", "SoftwareScene/TreeBase", "SoftwareScene/TreeCut", "SoftwareScene/TreeReload", "SoftwareScene/TreeUndo", "SoftwareScene/WallBase", "SoftwareScene/WallCut", "SoftwareScene/WallReload", "SoftwareScene/WallUndo", "Source/Bridge", "Source/Classic", "Source/Cove", "Source/DryTunnel", "Source/Generated", "Source/Procedural", "Source/Tunnel", "Source/Watchtower", "Source/Workshop", "Velocity/Move00", "Velocity/Move16", "Velocity/TreeBase", "Velocity/TreeCut", "Velocity/TreeCutFirst", "Velocity/TreeReload", "Velocity/TreeReloadFirst", "Velocity/TreeUndo", "Velocity/TreeUndoFirst", "Velocity/WallBase", "Velocity/WallCut", "Velocity/WallCutFirst", "Velocity/WallReload", "Velocity/WallReloadFirst", "Velocity/WallUndo", "Velocity/WallUndoFirst"]);
+const candidates=[
+ ['Software Lumen seam',['TreeBase','TreeCut','TreeUndo','TreeReload'],['SoftwareScene','SoftwareReflections'],(f,p)=>['Before/'+p,f,p,f],
+ 'Drag the divider to the right to see the old seam above and left of the crown. Blue gaps between partitions disappear when the terrain field includes signed edge samples.'],
+ ['Vulkan and Unreal',['Workshop','Bridge','Tunnel','Watchtower','Cove','DryTunnel','Procedural','Classic','Generated'],[],(f,p)=>['Source',f,'Match',f],
+ 'Same temporary save and 70° vertical field of view. Vulkan shows the source HUD in daylight. Unreal restores dusk and adds water and torches. Workshop uses the baked pack.'],
+ ['Saved workshop',['Workshop','Bridge','Tunnel','Watchtower','Cove','DryTunnel','Procedural','Classic','Generated'],[],f=>['Match','Workshop','Match',f],
+ 'Use Right to see the full camera. The last three frames keep the workshop pose and switch material packs.'],
+ ['Visibility replay',['View095','View029','View094'],['One1','Two1'],(f,p)=>['Replay/Reference',f,'Replay/'+p,f],
+ 'The left has queries disabled. One1 is the normal one-frame setting. Two1 shows a delayed shrub at the left edge of View095. These controls predate the software Lumen seam fix.'],
+ ['Workshop wall',states,modes,(f,p)=>[p,'WallBase',p,'Wall'+f],
+ 'Compare the original pier with each edit. First marks the first ready frame. The settled camera holds for 100 ticks. Reload restores the cut.'],
+ ['Instanced tree',states,modes,(f,p)=>[p,'TreeBase',p,'Tree'+f],
+ 'The crown changes from an instance to a damaged replacement. Undo restores the instance and reload brings the damage back.'],
+ ['Camera movement',motion,modes,(f,p)=>[p,'Move00',p,f],
+ 'The camera moves by (−13, −5, 1) m without editing. Compare the velocity and depth views with the stationary starting pose.'],
+ ['Occlusion control',motion,[],f=>['Reference',f,'Hardware',f],
+ 'Both frames use hardware Lumen. The left disables all occlusion queries. The right uses the gameplay settings with terrain queries skipped.'],
+ ['Shadows',['WallBase','WallCut','WallUndo','WallReload','TreeBase','TreeCut','TreeUndo','TreeReload','Move16'],['NoTrees','NoShadows'],(f,p)=>[p,f,'Hardware',f],
+ 'NoTrees disables tree shadows. NoShadows disables dynamic shadows. Geometry is unchanged.'],
+ ['Water and focus',Array.from({length:9},(_,i)=>'Water'+String(i*10).padStart(2,'0')),backends,(f,p)=>[p,'Water00',p,f],
+ 'The camera crosses the 42.4 m waterline twice. Focus starts near 2.4 m and changes to 14 m on ascent.'],
+ ['Torch at dusk',['Dusk','Lit','SupportGone','Restored','Dark'],backends,(f,p)=>[p,'Dusk',p,f],
+ 'Remove the wall support, undo the cut and finally undo the torch. The light channel returns to darkness.']
+];
+function present(c,frame,pass){
+ const [a,x,b,y]=c[3](frame,pass);
+ return files.has(a+'/'+x)&&files.has(b+'/'+y)
+}
+const options=candidates.filter(c=>(c[2].length?c[2]:['']).some(p=>c[1].some(f=>present(c,f,p))));
+function select(id,list){const s=el(id);s.replaceChildren();for(const v of list)s.add(new Option(v,v))}
+function loadScene(){
+ const c=options[el('scene').selectedIndex], passes=c[2].filter(p=>c[1].some(f=>present(c,f,p)));
+ select('pass',passes);el('passes').hidden=!passes.length;
+ loadFrames(false)
+}
+function loadFrames(keep){
+ const c=options[el('scene').selectedIndex],prev=el('frame').value;
+ const frames=c[1].filter(f=>present(c,f,el('pass').value));
+ select('frame',frames);
+ if(keep&&frames.includes(prev))el('frame').value=prev;
+ else if(frames.includes('Cut'))el('frame').value='Cut';
+ else if(frames.includes('Lit'))el('frame').value='Lit';
+ else if(['Move00','Water00'].includes(frames[0]))el('frame').selectedIndex=Math.floor(frames.length/2);
+ show()
+}
+function show(){
+ const c=options[el('scene').selectedIndex], [l,x,r,y]=c[3](el('frame').value,el('pass').value);
+ for(const [id,label,folder,img] of [['a','left',l,x],['b','right',r,y]]){
+  el(id).alt=el(label).textContent=folder+' · '+img;
+  el(id).src=folder+'/'+img+'.png'
+ }
+ el('note').textContent=c[4]
+}
+function slide(v){el('split').value=v;el('b').style.clipPath='inset(0 0 0 '+v+'%)';el('divider').style.left=v+'%';el('divider').hidden=+v===0||+v===100}
+function advance(n){const s=el('frame');s.selectedIndex=(s.selectedIndex+s.length+n)%s.length;show()}
+select('scene',options.map(c=>c[0]));el('scene').onchange=loadScene;
+el('frame').onchange=show;el('pass').onchange=()=>loadFrames(true);el('first').onclick=()=>slide(100);el('last').onclick=()=>slide(0);
+el('split').oninput=e=>slide(e.target.value);el('prev').onclick=()=>advance(-1);el('next').onclick=()=>advance(1);
+el('totals').textContent=Object.keys(report).length+' cases · '+Object.values(report).reduce((n,r)=>n+(r.images||0),0)+' Unreal captures';
+loadScene();slide(50);
+</script></html>

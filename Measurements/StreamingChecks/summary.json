@@ -1,0 +1,145 @@
+{
+  "Direct": {
+    "returnMiB": [
+      1995,
+      2056,
+      2114
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 61,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  },
+  "Host": {
+    "returnMiB": [
+      2435,
+      2504,
+      2564
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 0,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  },
+  "Recovery": {
+    "returnMiB": [
+      2038,
+      2096,
+      2151
+    ],
+    "evicted": 30,
+    "staleEdits": 6,
+    "staleBuilds": 3,
+    "urgent": 6,
+    "publications": 15,
+    "batches": 69,
+    "reused": 61,
+    "save": "586424da13cd073ef4132f957562985f35724de074c552e938d719e3f6fdfde4"
+  },
+  "Match": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 486,
+    "images": 9
+  },
+  "Hardware": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 328,
+    "images": 37
+  },
+  "Reference": {
+    "mode": "Hardware",
+    "queries": 0,
+    "tileQueries": 0,
+    "traceMeshes": 328,
+    "images": 37
+  },
+  "Software": {
+    "mode": "Software",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 0,
+    "images": 37
+  },
+  "Raster": {
+    "mode": "Raster",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 0,
+    "images": 37
+  },
+  "SoftwareScene": {
+    "mode": "Software",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 0,
+    "override": "r.Lumen.Visualize = \"3\"",
+    "images": 23
+  },
+  "SoftwareReflections": {
+    "mode": "Software",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 0,
+    "override": "r.Lumen.Visualize = \"4\"",
+    "images": 23
+  },
+  "HardwareScene": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 160,
+    "override": "r.Lumen.Visualize = \"3\"",
+    "images": 23
+  },
+  "HardwareReflections": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 160,
+    "override": "r.Lumen.Visualize = \"4\"",
+    "images": 23
+  },
+  "NoShadows": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 160,
+    "override": "ShowFlag.DynamicShadows = \"0\"",
+    "images": 23
+  },
+  "NoTrees": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 160,
+    "images": 23
+  },
+  "SceneDepth": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 320,
+    "override": "r.BufferVisualizationTarget = \"SceneDepth\"",
+    "images": 23
+  },
+  "Velocity": {
+    "mode": "Hardware",
+    "queries": 1,
+    "tileQueries": 0,
+    "traceMeshes": 320,
+    "override": "r.BufferVisualizationTarget = \"Velocity\"",
+    "images": 23
+  }
+}

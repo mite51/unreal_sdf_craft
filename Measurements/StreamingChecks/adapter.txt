@@ -1,0 +1,47 @@
+UpdateCTestConfiguration  from :C:/Dev/GitDev/unreal_sdf_craft/Intermediate/Native-12.8/DartConfiguration.tcl
+Parse Config file:C:/Dev/GitDev/unreal_sdf_craft/Intermediate/Native-12.8/DartConfiguration.tcl
+Test project C:/Dev/GitDev/unreal_sdf_craft/Intermediate/Native-12.8
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 4
+    Start 4: CudaD3D12TerrainTransfer
+
+4: Test command: C:\Dev\GitDev\unreal_sdf_craft\Intermediate\Native-12.8\Release\TransferTests.exe
+4: Working Directory: C:/Dev/GitDev/unreal_sdf_craft/Intermediate/Native-12.8
+4: Environment variables: 
+4:  SDF_COMPARE_CLIP=1
+4:  SDF_TEST_CLIP_RETRY=1
+4:  SDF_TEST_ROUND_GROW=1
+4:  SDF_GPU_ROUNDS=1
+4:  SDF_WARP_FLIPS=1
+4:  SDF_INCREMENTAL=1
+4:  SDF_INCREMENTAL_REFINE=1
+4:  SDF_VERIFY_INCREMENTAL=1
+4: Test timeout computed to be: 1500
+4: WARP mismatch rejected, compute 0, host indices 1920, retry on device 0
+4: tile 0 slot 0 ready 1 columns ffff all ffff bytes 1269760
+4: tile 1 slot 1 ready 1 columns ffff all ffff bytes 1269760
+4: tile 2 slot 2 ready 1 columns ffff all ffff bytes 1269760
+4: tile 3 slot 0 ready 3 columns ffff all ffff bytes 1269760
+4: tile 4 slot 1 ready 3 columns ffff all ffff bytes 1269760
+4: tile 5 slot 2 ready 3 columns ffff all ffff bytes 1269760
+4: tile 6 slot 0 ready 1 columns fff7 all ffff bytes 3728544
+4: tile 7 slot 1 ready 1 columns ffcc all ffff bytes 14975200
+4: tile 8 slot 2 ready 5 columns 0101 all 0101 bytes 158720
+4: Seam cut workers=2 adaptive_ms=40.7397 kernel_ms=36.6844
+4: tile 9 slot 0 ready 3 columns 0000 all 0031 bytes 11831348
+4: tile 10 slot 1 ready 5 columns 0000 all 0031 bytes 11747108
+4: tile 11 slot 2 ready 7 columns 0000 all 0031 bytes 11831348
+4: tile 12 slot 0 ready 5 columns 0000 all 0031 bytes 11831348
+1/1 Test #4: CudaD3D12TerrainTransfer .........   Passed    0.69 sec
+
+The following tests passed:
+	CudaD3D12TerrainTransfer
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.70 sec

@@ -1,0 +1,13 @@
+mode,operation,calls,bytes,worker_ms,copy_ms,clip_kernels
+Before,clip_read,78,216492656,149.43808,46.52379,117
+Before,count_12B,128,1536,225.27399,0.2433,
+Before,count_4B,76,304,83.17509,0.15091,
+Before,count_8B,16,128,23.71408,0.02746,
+Before,scene_upload,86,79904,76.19776,0.0681,
+Before,stream_sync,59,0,72.87971,,
+After,clip_read,39,111793524,76.95525,24.57188,78
+After,count_12B,128,1536,234.14867,0.23824,
+After,count_4B,76,304,102.55352,0.14829,
+After,count_8B,16,128,27.71104,0.03043,
+After,scene_upload,16,80096,1.23485,0.06771,
+After,stream_sync,45,0,61.92669,,

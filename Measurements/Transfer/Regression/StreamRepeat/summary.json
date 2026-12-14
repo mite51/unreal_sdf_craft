@@ -1,0 +1,19 @@
+{
+  "configuration": "Shipping",
+  "scene": "Hillside",
+  "device_prepare_ms": 102.1137,
+  "first_submit_ms": 1.0557,
+  "max_submit_ms": 0.1654,
+  "crossing_ms": 54.4081,
+  "tiles_submitted": 12,
+  "worst_stream_frame_ms": 60.7218,
+  "sharing_probe": 0,
+  "cuda_device": 0,
+  "gpu": "NVIDIA GeForce RTX 4090, 621.40, 00000000:01:00.0",
+  "process_ms": 4687.7686,
+  "median_ms": 2.5383495,
+  "p95_ms": 3.4176,
+  "p99_ms": 3.8229,
+  "worst_ms": 4.274201,
+  "worst_frame": 582
+}

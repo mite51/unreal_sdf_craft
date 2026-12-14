@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workshop terrain visibility</title>
+<style>
+*{box-sizing:border-box}body{margin:2rem auto;max-width:1320px;padding:0 20px;background:#10171f;color:#edf1f2;font:16px/1.5 system-ui}
+h1{margin:0;font-size:clamp(24px,4vw,36px)}p{margin:8px 0 18px;color:#cbd5e1}nav{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+button,select{background:#273442;border:1px solid #687481;padding:.4rem .85rem;border-radius:6px;color:inherit;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#98e2c4;color:#142b25}img{width:100%;height:auto;margin:1rem 0 .25rem}output{color:#98e2c4}a{color:#adcff7}
+</style>
+<h1>Terrain visibility during a sideways camera move</h1>
+<p>Look through the workshop arch and along the hillside on the right. Use the buttons or the left and right arrow keys to compare matching 720p captures.</p>
+<nav>
+<select aria-label="Replay case" id="scene"><option value="One">One frame · View 095</option><option value="Two">Two frames · View 096</option></select>
+<button id="before">Before</button><button id="after">After</button><button id="control">All queries off</button>
+</nav>
+<img id="capture" width="1280" height="720" alt="Workshop, tower and hillside">
+<output id="caption"></output>
+<p>Before the fix, a query from an earlier camera position could hide a whole terrain partition. The fix skips that test for terrain. Other objects can still use queries. The reference disables hardware occlusion queries across the scene. Lighting and foliage vary between runs.</p>
+<p><a href="Before/visibility.csv">Before data</a> &nbsp;·&nbsp; <a href="After/visibility.csv">After data</a></p>
+<script>
+const el=id=>document.getElementById(id), modes=["before","after","control"];
+let mode=1;
+function show(k){
+ mode=k;
+ const scene=el('scene').value;
+ el('capture').src=scene+'-'+modes[mode]+'.png';
+ el('caption').textContent=['Before · Terrain queries enabled','After · Terrain queries skipped','Reference · Scene queries disabled'][mode];
+ modes.forEach((id,i)=>el(id).setAttribute('aria-pressed',i===mode));
+}
+modes.forEach((id,i)=>el(id).onclick=()=>show(i));
+el('scene').onchange=()=>show(mode);
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show((mode+(e.key==='ArrowLeft'?2:1))%3)}
+};
+show(1);
+</script></html>

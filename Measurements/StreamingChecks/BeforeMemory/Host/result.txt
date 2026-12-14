@@ -1,0 +1,79 @@
+Negative tile seam at X=-63.900 Y=-306.500 Z=85.000
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+Queue cut, undo, redo and save across X=-64 at X=-63.950 Y=-304.500 Z=90.000
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.81516m collision 41.81523m material 2 finish 0
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.83667m collision 41.83303m material 2 finish 0
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.81516m collision 41.81523m material 2 finish 0
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.83667m collision 41.83303m material 2 finish 0
+Evict while undo is outstanding at X=-256.000 Y=-320.000 Z=85.000
+Reject outstanding center build and shrink radius at X=-63.900 Y=-306.500 Z=85.000
+Resized 960x540, radius 0
+Restored 1280x720, radius 1
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+Queue cut, undo, redo and save across X=-64 at X=-63.950 Y=-304.500 Z=90.000
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.81516m collision 41.81523m material 2 finish 0
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.83667m collision 41.83303m material 2 finish 0
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.81516m collision 41.81523m material 2 finish 0
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.83667m collision 41.83303m material 2 finish 0
+Evict while undo is outstanding at X=-256.000 Y=-320.000 Z=85.000
+Reject outstanding center build and shrink radius at X=-63.900 Y=-306.500 Z=85.000
+Resized 960x540, radius 0
+Restored 1280x720, radius 1
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+Queue cut, undo, redo and save across X=-64 at X=-63.950 Y=-304.500 Z=90.000
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.81516m collision 41.81523m material 2 finish 0
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.83667m collision 41.83303m material 2 finish 0
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.81516m collision 41.81523m material 2 finish 0
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 41.83667m collision 41.83303m material 2 finish 0
+Evict while undo is outstanding at X=-256.000 Y=-320.000 Z=85.000
+Reject outstanding center build and shrink radius at X=-63.900 Y=-306.500 Z=85.000
+Resized 960x540, radius 0
+Restored 1280x720, radius 1
+west at X=-64.050 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.99009m collision 40.00559m material 2 finish 1
+east at X=-63.950 Y=-304.500 Z=90.000
+Ray X=0.000 Y=0.000 Z=-1.000 pick 39.95009m collision 39.96371m material 2 finish 1
+Teardown during fresh edit with undo queued at X=-63.950 Y=-304.500 Z=90.000
+drained worker=1 queued=1 stale=9 evicted=30 urgent=6 dispatched=22
+PASS

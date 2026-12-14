@@ -1,0 +1,21 @@
+WallBase at X=16.000 Y=-296.000 Z=51.900
+Pier at X=16.000 Y=-296.000 Z=51.900
+Ray X=0.000 Y=-1.000 Z=0.000 pick 1.55893m collision 1.56343m material 10 finish 0
+WallCut at X=16.000 Y=-296.000 Z=51.900
+Pier at X=16.000 Y=-296.000 Z=51.900
+Ray X=0.000 Y=-1.000 Z=0.000 pick 6.55121m collision 6.55002m material 9 finish 0
+WallUndo at X=16.000 Y=-296.000 Z=51.900
+Pier at X=16.000 Y=-296.000 Z=51.900
+Ray X=0.000 Y=-1.000 Z=0.000 pick 1.55893m collision 1.56343m material 10 finish 0
+WallReload at X=16.000 Y=-296.000 Z=51.900
+Pier at X=16.000 Y=-296.000 Z=51.900
+Ray X=0.000 Y=-1.000 Z=0.000 pick 6.55121m collision 6.55002m material 9 finish 0
+TreeBase at X=45.500 Y=-313.500 Z=85.000
+368 instances, 64 variants, 7 private meshes, 71 fields, 11469132 resident mip bytes, 0 ray tracing meshes
+TreeCut at X=45.500 Y=-313.500 Z=85.000
+367 instances, 64 variants, 8 private meshes, 72 fields, 11608452 resident mip bytes, 0 ray tracing meshes
+TreeUndo at X=45.500 Y=-313.500 Z=85.000
+368 instances, 64 variants, 7 private meshes, 71 fields, 11469132 resident mip bytes, 0 ray tracing meshes
+TreeReload at X=45.500 Y=-313.500 Z=85.000
+367 instances, 64 variants, 8 private meshes, 72 fields, 11608452 resident mip bytes, 0 ray tracing meshes
+PASS

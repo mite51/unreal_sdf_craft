@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "runs": [
+    {
+      "run": 1,
+      "processes": [
+        54420,
+        72928
+      ],
+      "sha256": "1d46b5f70e744fe93d6f2456053296525fbb9dee912842a02f31f5d9b507f791",
+      "probes": 72
+    }
+  ],
+  "comparisons": 144,
+  "captures": 12,
+  "differences": 0
+}

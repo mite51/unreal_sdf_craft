@@ -1,0 +1,8 @@
+{
+  "checkout": "42e47c5e3f129c525bd6b1292bd790d416a7a8da",
+  "modified": null,
+  "binary_sha256": "F23474924BC28A36BACB0CA02C4492AC811CFBAC14414E1C177AFA66C39A3BBB",
+  "gpu": "NVIDIA GeForce RTX 4090, 621.40, 00000000:01:00.0",
+  "repetitions": 40,
+  "protocol": "benchmarks/runtime_terrain_bench.cpp"
+}

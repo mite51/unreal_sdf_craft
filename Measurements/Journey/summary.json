@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "runs": [
+    {
+      "run": 1,
+      "processes": [
+        47708,
+        33544
+      ],
+      "sha256": "1d46b5f70e744fe93d6f2456053296525fbb9dee912842a02f31f5d9b507f791",
+      "probes": 72
+    },
+    {
+      "run": 2,
+      "processes": [
+        49476,
+        50956
+      ],
+      "sha256": "1d46b5f70e744fe93d6f2456053296525fbb9dee912842a02f31f5d9b507f791",
+      "probes": 72
+    }
+  ],
+  "comparisons": 360,
+  "captures": 24,
+  "differences": 0
+}

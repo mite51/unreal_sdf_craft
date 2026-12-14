@@ -1,0 +1,5 @@
+mode,frames,over_120hz_budget,over_10ms,over_60hz_budget
+Before1,598,12,9,0
+After1,446,66,12,0
+After2,435,68,15,0
+Before2,602,13,7,0

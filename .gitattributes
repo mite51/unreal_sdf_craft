@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.uasset binary
+*.umap binary
+*.png binary
+*.zip binary
+
+# Preserve recorded checksums, fixture bytes and the imported reference.
+Measurements/** -text
+Native/Reference/** -text
+*.sdf -text
