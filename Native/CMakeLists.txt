@@ -60,7 +60,8 @@ add_subdirectory(Reference)
 set(runtime_terrain "${CMAKE_CURRENT_SOURCE_DIR}/GenerateTerrain.py")
 set(ref_src "${CMAKE_CURRENT_SOURCE_DIR}/Reference/src")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${runtime_terrain}"
-    "${ref_src}/source_columns.h" "${ref_src}/terrain_mesh.cpp" "${ref_src}/trees/tree_mesher.cpp")
+    "${ref_src}/source_columns.h" "${ref_src}/terrain_mesh.cpp" "${ref_src}/trees/tree_mesher.cpp"
+    "${ref_src}/trees/tree_placement.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ref_src}/world.cpp")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${runtime_terrain}" "${ref_src}"
     "${CMAKE_CURRENT_BINARY_DIR}" COMMAND_ERROR_IS_FATAL ANY)
@@ -70,7 +71,7 @@ add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/RuntimeColumns.inl"
     DEPENDS "${runtime_terrain}" "${CMAKE_CURRENT_BINARY_DIR}/Reference/terrain_bench_core.inl" VERBATIM)
 target_sources(SdfCuda PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/RuntimeColumns.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/RuntimeColumns.inl" "${CMAKE_CURRENT_BINARY_DIR}/RuntimeTerrain.cpp"
-    "${CMAKE_CURRENT_BINARY_DIR}/RuntimeBark.cpp")
+    "${CMAKE_CURRENT_BINARY_DIR}/RuntimeBark.cpp" "${CMAKE_CURRENT_BINARY_DIR}/RuntimePlacement.cpp")
 if(BUILD_TESTING)
     add_executable(PacingTests PacingTests.cpp)
     add_test(NAME AdaptiveGpuPacing COMMAND PacingTests)

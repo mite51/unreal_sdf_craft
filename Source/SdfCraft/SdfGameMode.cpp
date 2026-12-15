@@ -28,8 +28,7 @@ void ASdfExplorer::Fly(bool Enable)
 void ASdfExplorer::BeginPlay()
 {
     Super::BeginPlay();
-    GetCharacterMovement()->MaxFlySpeed=1500;
-    GetCharacterMovement()->BrakingDecelerationFlying=5000;
+    NormalAcceleration=GetCharacterMovement()->MaxAcceleration;
     Fly(true);
 }
 
@@ -59,7 +58,17 @@ void ASdfExplorer::Tick(float Dt)
                  GetActorLocation()-FVector(0,0,15000),ECC_Visibility)) Fly(false);
         else Stream->Status=TEXT("Wait for ground below");
     }
-    const bool Flying=GetCharacterMovement()->IsFlying();
+    auto* Move=GetCharacterMovement();
+    const bool Flying=Move->IsFlying();
+    const bool Boost=Flying && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
+    const float Scale=Boost ? 3.f : 1.f;
+    // Keep the same acceleration and stopping times at either flight speed.
+    const float Speed=1500.f*Scale;
+    if (Flying && Move->MaxFlySpeed>Speed)
+        Move->Velocity=Move->Velocity.GetClampedToMaxSize(Speed);
+    Move->MaxFlySpeed=Speed;
+    Move->MaxAcceleration=NormalAcceleration*Scale;
+    Move->BrakingDecelerationFlying=5000.f*Scale;
     auto Axis=[PC](FKey Plus,FKey Minus){return float(PC->IsInputKeyDown(Plus))-float(PC->IsInputKeyDown(Minus));};
     auto R=PC->GetControlRotation();
     if (!Flying) R.Pitch=0;
@@ -83,10 +92,16 @@ void ASdfHUD::DrawHUD()
     for (int I=0; I<5; ++I)
         DrawText(FString::Printf(TEXT("%d  %s"),I+1,Names[I]),S->Tool==I?Amber:FLinearColor::White,28+I*92,23);
     DrawText(S->Status+(S->Ready()?TEXT(""):TEXT("   /   Updating")),FLinearColor::White,28,47);
+    if (!S->DistanceText.IsEmpty())
+    {
+        DrawRect(FLinearColor(.008f,.014f,.018f,.83f),16,75,535,25);
+        DrawText(S->DistanceText,Amber,28,78);
+    }
     if (S->ShowInspector)
     {
-        DrawRect(FLinearColor(.008f,.014f,.018f,.83f),16,80,530,96);
-        DrawText(S->Inspector(),FLinearColor::White,28,89);
+        const float Top=S->DistanceText.IsEmpty()?80.f:104.f;
+        DrawRect(FLinearColor(.008f,.014f,.018f,.83f),16,Top,535,110);
+        DrawText(S->Inspector(),FLinearColor::White,28,Top+9);
     }
     if (S->PreviewTool && S->PreviewTool==S->Tool)
     {

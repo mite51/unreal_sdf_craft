@@ -1,4 +1,6 @@
 #include "TerrainStream.h"
+#include "HAL/PlatformMemory.h"
+#include "HAL/IConsoleManager.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "SdfTracing.h"
 #include "SdfTransfer.h"
@@ -8,6 +10,8 @@
 #include "HillsideLight.h"
 #include "RenderCommandFence.h"
 #include "DynamicRHI.h"
+#include "RHIStats.h"
+#include "Engine/Console.h"
 #include "SdfViews.h"
 #include "InputCoreTypes.h"
 #include "UnrealClient.h"
@@ -41,6 +45,8 @@
 
 namespace
 {
+TAutoConsoleVariable<int32> GenerationRadius(TEXT("sdf.GenerationRadius"),1,
+    TEXT("Generation radius in 64m tiles (0-16). Ordinary play only; square coverage."));
 struct FNativeWorld
 {
     FForestWorker Forest;
@@ -52,6 +58,7 @@ struct FNativeWorld
     decltype(&SdfForestRegion) Populate=nullptr;
     bool Play = false, Initialized = false;
     decltype(&SdfEdit) Edit = nullptr;
+    decltype(&SdfSetStreamWindow) SetWindow=nullptr;
     void* Library = nullptr;
     void* Adapter=nullptr;
     decltype(&SdfTransferTile) Transfer=nullptr;
@@ -78,6 +85,7 @@ struct FNativeWorld
         Build = reinterpret_cast<decltype(Build)>(FPlatformProcess::GetDllExport(Library, TEXT("SdfBuild")));
         Destroy = reinterpret_cast<decltype(Destroy)>(FPlatformProcess::GetDllExport(Library, TEXT("SdfDestroy")));
         Edit = reinterpret_cast<decltype(Edit)>(FPlatformProcess::GetDllExport(Library, TEXT("SdfEdit")));
+        SetWindow=reinterpret_cast<decltype(SetWindow)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfSetStreamWindow")));
         Visible=reinterpret_cast<decltype(Visible)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfVisibleChunks")));
         Catalog=reinterpret_cast<decltype(Catalog)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfCatalog")));
         Populate=reinterpret_cast<decltype(Populate)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfForestRegion")));
@@ -487,6 +495,7 @@ using FCompletedTiles=TArray<TSharedPtr<FTile>,TInlineAllocator<2>>;
 struct FEditBatch
 {
     SdfResult Result{};
+    TArray<FRebuild> Dirty;
     FCompletedTiles Tiles;
     double OverlapMs=0;
 };
@@ -494,27 +503,34 @@ struct FEditBatch
 // A single producer owns the session from the command through the last
 // transfer. Neither tile is exposed to the game thread until both are done.
 FEditBatch RunEdit(const TSharedPtr<FNativeWorld>& Native,SdfCommand Cmd,const FString& File,
-                   const FVector& Eye,bool Pipeline)
+                   const FVector& Eye,bool Pipeline,const TArray<FIntPoint>& Keys)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_EditWorker);
     FEditBatch Batch;
     Cmd.File=*File;
-    const bool Changed=Native->Edit(Native->Session,&Cmd,&Batch.Result) && Batch.Result.DirtyMask;
-    if (!Changed || Cmd.Action==SdfAction::PreviewCut || Cmd.Action==SdfAction::PreviewAdd ||
-        !Pipeline || !Native->BatchEdits || (Native->Transfer && !Native->TransferEdit))
-        return Batch;
-
-    FRebuild Jobs[2]{};
-    int Count=0;
-    for (int I=0;I<Cmd.TileCount;++I)
+    constexpr int Capacity=UE_ARRAY_COUNT(Cmd.TileX);
+    for(int Base=0;Base<Keys.Num();Base+=Capacity)
     {
-        if (!Batch.Result.Chunks[I]) continue;
-        // Bound in-flight memory and transfer leases. Larger loads and
-        // serial-worker runs keep the existing incremental dispatch path.
-        if (Count==2) return Batch;
-        Jobs[Count++]={FIntPoint(Cmd.TileX[I],Cmd.TileZ[I]),Batch.Result.Chunks[I]};
+        Cmd.TileCount=FMath::Min(Capacity,Keys.Num()-Base);
+        for(int I=0;I<Cmd.TileCount;++I)
+        {
+            Cmd.TileX[I]=Keys[Base+I].X;
+            Cmd.TileZ[I]=Keys[Base+I].Y;
+        }
+        SdfResult Probe{};
+        auto& Result=Base ? Probe : Batch.Result;
+        if(!Native->Edit(Native->Session,&Cmd,&Result) ||
+           Cmd.Action==SdfAction::PreviewCut || Cmd.Action==SdfAction::PreviewAdd) return Batch;
+        for(int I=0;I<Cmd.TileCount;++I)
+            if(Result.Chunks[I]) Batch.Dirty.Add({Keys[Base+I],Result.Chunks[I]});
+        // Apply the action once. Further batches only read invalidation masks.
+        Cmd.Action=SdfAction::QueryDirty;
     }
-    if (!Count) return Batch;
+    // Larger loads and serial-worker runs use incremental dispatch.
+    auto& Jobs=Batch.Dirty;
+    const int Count=Jobs.Num();
+    if (!Count || Count>2 || !Pipeline || !Native->BatchEdits || (Native->Transfer && !Native->TransferEdit))
+        return Batch;
     auto Dist=[&Eye](FIntPoint K){return FVector::DistSquared2D(Eye,FVector((K.X+.5)*6400.,(K.Y+.5)*6400.,0));};
     if (Count==2 && Dist(Jobs[1].Key)<Dist(Jobs[0].Key)) Swap(Jobs[0],Jobs[1]);
 
@@ -569,6 +585,7 @@ struct FStreamState
     {
         Surface->SetScalarParameterValue(TEXT("Pack"),Index);
         if(Lighting.Foliage) Lighting.Foliage->SetScalarParameterValue(TEXT("Pack"),Index);
+        if(Lighting.Distant) Lighting.Distant->SetScalarParameterValue(TEXT("Pack"),Index);
     }
     int TreeCount=0,InitialDamage=0;
     uint64 OriginalTreeField=0;
@@ -578,7 +595,6 @@ struct FStreamState
     int32 Chained=0;
     double OverlapMs=0,SnapshotMs=0;
     TArray<SdfCommand> Commands;
-    TArray<FIntPoint> Keys;
     TArray<FRebuild> Rebuild;
     double MeshMs=0, AdaptiveMs=0, KernelMs=0, ConvertMs=0, CookStart=0;
     int32 Chunks=0,RenderVerts=0,CollisionVerts=0,Faces=0;
@@ -599,6 +615,14 @@ struct FStreamState
     TSharedPtr<struct FMotionAudit> Motion;
     FString LightFrames=TEXT("step,ms\n");
     int Target=9, Radius=1, Visible=0, Queued=0;
+    bool DistanceControl=false;
+    double NextBudgetCheck=0;
+    FString DistanceLimit;
+    FString DistanceCapture;
+    FString DistanceRows=TEXT("elapsed_ms,frame_ms,radius,target_tiles,resident_tiles,ready,process_mib,trees,process_commit_mib,free_commit_mib,gpu_used_mib,gpu_budget_mib\n");
+    int DistanceSteady=0;
+    int DistanceProbe=-1;
+    double DistancePrevious=0;
     struct FSample { int Count; FRenderCommandFence Fence; double Ms=0; };
     TArray<TUniquePtr<FSample>> Samples;
     double PreviousTick=0, WorstMs=0;
@@ -850,7 +874,8 @@ FString UTerrainStream::Inspector() const
                 Adaptive+=Mesh->Data->Adaptive;
                 for (int I=0; I<4; ++I) Counts[I]+=Mesh->Data->Features[I];
             }
-    return FString::Printf(TEXT("%d trees    %d variants    %d damaged\n%d chunks    %d adaptive    %d pending    %d cooking / staged\nSmooth %d    Crease %d    Corner %d    Seam %d\nLast edit    %d chunks    %.1f ms"),
+    return FString::Printf(TEXT("Radius %d tiles    %d / %d tiles\n"),State->Radius,State->Tiles.Num(),State->Target)+
+        FString::Printf(TEXT("%d trees    %d variants    %d damaged\n%d chunks    %d adaptive    %d pending    %d cooking / staged\nSmooth %d    Crease %d    Corner %d    Seam %d\nLast edit    %d chunks    %.1f ms"),
         State->Forest.Sites.Num(),State->Forest.Batches.Num(),State->Forest.DamagedCount(),Resident,Adaptive,State->Commands.Num()+State->Rebuild.Num()+int(State->Pending.IsValid())+int(State->Neighbor.IsValid())+int(State->Editing.IsValid()),
         State->Chunks,Counts[0],Counts[1],Counts[2],Counts[3],LastChunks,LastEditMs);
 }
@@ -1195,7 +1220,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
     if (State->Failed)
     {
         Status=TEXT("Terrain unavailable");
-        if(State->Window || State->Route) FPlatformMisc::RequestExitWithStatus(false,1);
+        if(State->Window || State->Route || !State->DistanceCapture.IsEmpty()) FPlatformMisc::RequestExitWithStatus(false,1);
         if(State->Journey) State->Journey->Fail(TEXT("terrain and collision ready"));
         if (State->Replay && FParse::Param(FCommandLine::Get(),TEXT("SdfCheckCook")))
             FPlatformMisc::RequestExitWithStatus(false,1);
@@ -1203,6 +1228,135 @@ void UTerrainStream::Tick(float DeltaSeconds)
     }
     auto& S = *State;
     if(S.Window) return S.Window->Tick(S,Root,PC,Material);
+    if (!S.DistanceControl && Interactive && !S.Native->Baseline && S.Test.IsEmpty() &&
+        S.LightTest.IsEmpty() && S.Views.IsEmpty() && !S.Route && !S.Trace)
+    {
+        S.DistanceControl=true;
+        int32 Radius=1;
+        if(FParse::Value(FCommandLine::Get(),TEXT("SdfRadius="),Radius))
+            GenerationRadius.AsVariable()->Set(FMath::Clamp(Radius,0,16),ECVF_SetByCode);
+        FParse::Value(FCommandLine::Get(),TEXT("SdfDistanceCapture="),S.DistanceCapture);
+        if (!S.DistanceCapture.IsEmpty())
+        {
+            IFileManager::Get().MakeDirectory(*S.DistanceCapture,true);
+            if(FParse::Param(FCommandLine::Get(),TEXT("SdfDistanceProbe"))) S.DistanceProbe=0;
+            PC->SetIgnoreLookInput(true);
+            PC->SetIgnoreMoveInput(true);
+        }
+    }
+    if (S.DistanceControl)
+    {
+        int Requested=FMath::Clamp(GenerationRadius.GetValueOnGameThread(),0,16);
+        if(Requested>1 && !S.Native->SetWindow)
+        {
+            UE_LOG(LogTemp,Error,TEXT("Extended terrain streaming requires rebuilding SdfCuda.dll"));
+            GenerationRadius.AsVariable()->Set(1,ECVF_SetByConsole);
+            Status=TEXT("Rebuild SdfCuda for larger radii");
+            return;
+        }
+        const double Now=FPlatformTime::Seconds();
+        const bool ResizeRequested=S.Radius!=Requested;
+        if(ResizeRequested) S.DistanceLimit.Reset();
+        const bool CheckBudget=Requested>1 && (ResizeRequested || Now>=S.NextBudgetCheck);
+        FPlatformMemoryStats Memory;
+        FRHIMemoryStats Video{};
+        if(CheckBudget || !S.DistanceCapture.IsEmpty())
+        {
+            Memory=FPlatformMemory::GetStats();
+            RHIGetMemoryStats(Video);
+        }
+        if(CheckBudget)
+        {
+            // D3D12 heap creation also charges Windows commit. Leave room for
+            // queued uploads, collision and resources awaiting render retirement.
+            constexpr uint64 MiB=1024ull*1024;
+            const bool LowCommit=Memory.AvailableVirtual<4096*MiB;
+            const bool LowPhysical=Memory.AvailablePhysical<2048*MiB;
+            const bool LowGPU=Video.BudgetLocal && Video.UsedLocal+1024*MiB>Video.BudgetLocal;
+            if(LowCommit || LowPhysical || LowGPU)
+            {
+                const int Filled=(FMath::FloorToInt(FMath::Sqrt(double(S.Tiles.Num())))-1)/2;
+                const int Reduced=FMath::Clamp(Filled,1,Requested-1);
+                S.DistanceLimit=LowCommit ? TEXT("System commit") : LowPhysical ? TEXT("RAM") : TEXT("GPU memory");
+                UE_LOG(LogTemp,Warning,TEXT("Terrain radius reduced %d -> %d (%s): free commit %llu MiB, free RAM %llu MiB, GPU %llu/%llu MiB"),
+                    Requested,Reduced,*S.DistanceLimit,Memory.AvailableVirtual/MiB,Memory.AvailablePhysical/MiB,Video.UsedLocal/MiB,Video.BudgetLocal/MiB);
+                // Keep the lower setting until the player explicitly retries.
+                GenerationRadius.AsVariable()->Set(Reduced,ECVF_SetByConsole);
+                Requested=Reduced;
+                S.NextBudgetCheck=Now+.5;
+            }
+            else S.NextBudgetCheck=Now+.1;
+        }
+        if(S.Radius!=Requested)
+            UE_LOG(LogTemp,Display,TEXT("Terrain radius %d -> %d, %d tiles resident"),S.Radius,Requested,S.Tiles.Num());
+        S.Radius=Requested;
+        S.Target=(2*S.Radius+1)*(2*S.Radius+1);
+        if(!S.DistanceLimit.IsEmpty())
+            DistanceText=FString::Printf(TEXT("%s low   /   Radius reduced to %d   /   %d of %d tiles"),*S.DistanceLimit,S.Radius,S.Tiles.Num(),S.Target);
+        else if(S.Radius>1 && S.Tiles.Num()!=S.Target)
+            DistanceText=FString::Printf(TEXT("Radius %d   /   %d of %d tiles"),S.Radius,S.Tiles.Num(),S.Target);
+        else DistanceText.Reset();
+        if (!S.DistanceCapture.IsEmpty())
+        {
+            const double FrameMs=S.DistancePrevious ? (Now-S.DistancePrevious)*1000. : 0.;
+            S.DistancePrevious=Now;
+            S.DistanceRows+=FString::Printf(TEXT("%.3f,%.3f,%d,%d,%d,%d,%.3f,%d,%.3f,%.3f,%.3f,%.3f\n"),
+                (Now-S.Start)*1000.,FrameMs,S.Radius,S.Target,S.Tiles.Num(),int(Ready()),
+                Memory.UsedPhysical/1048576.,S.Forest.Sites.Num(),Memory.UsedVirtual/1048576.,
+                Memory.AvailableVirtual/1048576.,Video.UsedLocal/1048576.,Video.BudgetLocal/1048576.);
+            S.DistanceSteady=Ready() ? S.DistanceSteady+1 : 0;
+            // Exercise console changes in one world, including a seam edit
+            // and a crossing that brings previously distant pages into view.
+            if(S.DistanceProbe>=0 && S.DistanceSteady>=40 && !FScreenshotRequest::IsScreenshotRequested())
+            {
+                auto Shot=[&](const TCHAR* Name){ FScreenshotRequest::RequestScreenshot(S.DistanceCapture/Name,false,false); };
+                auto Resize=[](int Radius){ GenerationRadius.AsVariable()->Set(Radius,ECVF_SetByConsole); };
+                S.DistanceSteady=0;
+                switch(S.DistanceProbe++)
+                {
+                case 0:
+#if !UE_BUILD_SHIPPING
+                    if(auto* Console=World->GetGameViewport()->ViewportConsole.Get())
+                    {
+                        Console->InputKey(INPUTDEVICEID_NONE,EKeys::Tab,IE_Pressed);
+                        Console->InputKey(INPUTDEVICEID_NONE,EKeys::Tab,IE_Released);
+                        const bool Opened=Console->ConsoleActive();
+                        Console->InputKey(INPUTDEVICEID_NONE,EKeys::Escape,IE_Pressed);
+                        Console->InputKey(INPUTDEVICEID_NONE,EKeys::Escape,IE_Released);
+                        if(!Opened || Console->ConsoleActive()) { S.Failed=true; return; }
+                        UE_LOG(LogTemp,Display,TEXT("Terrain probe: Tab opened the console and Escape closed it"));
+                    }
+                    else { S.Failed=true; return; }
+#endif
+                    Shot(TEXT("Initial.png")); break;
+                case 1: Resize(4); break;
+                case 2: Shot(TEXT("Expanded.png")); break;
+                case 3: S.Commands.Add(SdfCommand{SdfAction::Cut,{.05f,115,-306.5f},{0,-1,0},nullptr,0,{},{}}); break;
+                case 4:
+                    if(LastChunks!=4) { S.Failed=true; return; }
+                    LastChunks=0;
+                    S.Commands.Add(SdfCommand{SdfAction::Undo,{},{},nullptr,0,{},{}}); break;
+                case 5:
+                    if(LastChunks!=4 || S.Action!=SdfAction::Undo) { S.Failed=true; return; }
+                    SdfViews::Apply(PC,{TEXT("Overview"),{22,-288,155},{16,-446,46}}); break;
+                case 6: Shot(TEXT("Overview.png")); break;
+                case 7: SdfViews::Apply(PC,3); break;
+                case 8: Shot(TEXT("Moved.png")); break;
+                case 9: Resize(2); break;
+                case 10: Shot(TEXT("Reduced.png")); break;
+                case 11: SdfViews::Apply(PC,0); Resize(4); break;
+                case 12: Shot(TEXT("Restored.png")); break;
+                default: S.DistanceSteady=720; break;
+                }
+            }
+            if(S.DistanceSteady==720)
+            {
+                const bool Saved=FFileHelper::SaveStringToFile(S.DistanceRows,*(S.DistanceCapture/TEXT("distance.csv")));
+                FPlatformMisc::RequestExitWithStatus(false,Saved ? 0 : 1);
+                return;
+            }
+        }
+    }
     using A = SdfAction;
     if (Interactive && !S.Native->Baseline)
     {
@@ -1250,7 +1404,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
         if(S.PreviousTick) S.LightFrames+=FString::Printf(TEXT("%d,%.4f\n"),S.Step,(Now-S.PreviousTick)*1000.);
         S.PreviousTick=Now;
     }
-    if (Interactive && S.LightTest.IsEmpty() && S.Test.IsEmpty() && S.Views.IsEmpty() && S.ArrivalDir.IsEmpty())
+    if (Interactive && S.DistanceCapture.IsEmpty() && S.LightTest.IsEmpty() && S.Test.IsEmpty() && S.Views.IsEmpty() && S.ArrivalDir.IsEmpty())
     {
         auto Press = [PC](FKey Key){ return PC->WasInputKeyJustPressed(Key); };
         auto& L=S.Lighting;
@@ -1347,6 +1501,26 @@ void UTerrainStream::Tick(float DeltaSeconds)
     const int Minutes=int(S.Lighting.Hour*60);
     ClockText=FString::Printf(TEXT("%02d:%02d%s"),Minutes/60,Minutes%60,S.Lighting.Paused?TEXT("  ||"):TEXT(""));
     const FIntPoint Center(FMath::FloorToInt(Eye.X/6400.), FMath::FloorToInt(Eye.Y/6400.));
+    const bool Moved=S.Lighting.AtlasTile!=Center;
+    if(Moved)
+    {
+        S.Lighting.AtlasTile=Center;
+        S.Lighting.AtlasMoved=true;
+        S.Lighting.Refresh=true;
+    }
+    auto TileMaterial=[&](FIntPoint Key)->UMaterialInterface*
+    {
+        if(!S.Lighting.Atlas || (FMath::Abs(Key.X-Center.X)<=1 && FMath::Abs(Key.Y-Center.Y)<=1)) return Material.Get();
+        if(!DistantMaterial)
+        {
+            auto* Source=CastChecked<UMaterialInstanceDynamic>(Material.Get());
+            DistantMaterial=UMaterialInstanceDynamic::Create(Source->Parent,this);
+            DistantMaterial->CopyInterpParameters(Source);
+            DistantMaterial->SetScalarParameterValue(TEXT("FieldEnabled"),0);
+            S.Lighting.Distant=DistantMaterial.Get();
+        }
+        return DistantMaterial.Get();
+    };
     auto Wanted = [Center,Radius=S.Radius](FIntPoint Key)
     {
         return FMath::Abs(Key.X-Center.X) <= Radius && FMath::Abs(Key.Y-Center.Y) <= Radius;
@@ -1363,7 +1537,16 @@ void UTerrainStream::Tick(float DeltaSeconds)
     };
     for (auto It = State->Tiles.CreateIterator(); It; ++It)
     {
-        if (Wanted(It.Key())) continue;
+        if (Wanted(It.Key()))
+        {
+            if(Moved && S.Lighting.Atlas)
+            {
+                auto* Surface=TileMaterial(It.Key());
+                for(auto* Mesh:It.Value().Mesh) if(Mesh && Mesh->GetMaterial(0)!=Surface)
+                    Mesh->SetMaterial(0,Surface);
+            }
+            continue;
+        }
         if(S.Audit) { ++S.Audit->Evicted; S.Audit->Event(TEXT("evict"),It.Key(),S); }
         for(int N=0;N<16;N++) if(auto* Mesh=It.Value().Mesh[N])
         {
@@ -1411,8 +1594,8 @@ void UTerrainStream::Tick(float DeltaSeconds)
             if (Status.IsEmpty()) Status=FString::Printf(TEXT("%d shapes   %d blocks"),Result.PrimitiveCount,Result.VoxelCount);
             if (Batch.Tiles.IsEmpty())
             {
-                for (int I=0; I<S.Keys.Num(); ++I)
-                    if (Result.Chunks[I] && Wanted(S.Keys[I])) S.Rebuild.Add(FRebuild{S.Keys[I],Result.Chunks[I]});
+                for (const auto& Job:Batch.Dirty)
+                    if (Wanted(Job.Key)) S.Rebuild.Add(Job);
             }
             else
             {
@@ -1489,7 +1672,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
                 Root->AddInstanceComponent(Mesh);
                 Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 Mesh->SetWorldLocation(FVector(Tile->Key.X*6400., Tile->Key.Y*6400., 0));
-                Mesh->SetMaterial(0, Material);
+                if(!Interactive) Mesh->SetMaterial(0,Material);
                 return Mesh;
             };
             if (Interactive)
@@ -1623,6 +1806,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
                 auto* Mesh=Pair.Value.Mesh[N];
                 if (!Mesh) continue;
                 if (Live.Mesh[N]) Retire(Live.Mesh[N]);
+                Mesh->SetMaterial(0,TileMaterial(Pair.Key));
                 Mesh->RegisterComponent();
                 Live.Mesh[N]=Mesh;
                 S.Changed(Pair.Key,N);
@@ -2059,31 +2243,25 @@ void UTerrainStream::Tick(float DeltaSeconds)
         }
         ++S.Step;
     }
+    // Only touch the native cache after the serialized producer has drained.
+    if(S.DistanceControl && S.Native->Session && S.Native->SetWindow)
+        S.Native->SetWindow(S.Native->Session,Center.X,Center.Y,S.Radius);
     if (S.Staged.IsEmpty() && !S.Commands.IsEmpty() && S.Tiles.Contains(Center))
     {
         SdfCommand Cmd=S.Commands[0];
         S.Commands.RemoveAt(0);
-        S.Tiles.GetKeys(S.Keys);
+        TArray<FIntPoint> Keys;
+        S.Tiles.GetKeys(Keys);
         Cmd.Hour=S.Lighting.Hour;
         Cmd.Paused=S.Lighting.Paused;
-        // Arrival uses a larger, read-only footprint. Never overrun the
-        // native edit ABI if a future interactive preset increases radius.
-        if(S.Keys.Num()>int(UE_ARRAY_COUNT(Cmd.TileX)))
-        {
-            S.Failed=true;
-            Status=TEXT("Edit footprint exceeds tile capacity");
-            return;
-        }
-        Cmd.TileCount=S.Keys.Num();
-        for (int I=0; I<Cmd.TileCount; ++I) { Cmd.TileX[I]=S.Keys[I].X; Cmd.TileZ[I]=S.Keys[I].Y; }
         S.PreviewPending=Cmd.Action==A::PreviewCut ? 1 : Cmd.Action==A::PreviewAdd ? 2 : 0;
         if (!S.PreviewPending) PreviewTool=0;
         S.Action=Cmd.Action;
         TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_EditDispatch);
         S.EditStart=S.PreviewPending ? 0 : FPlatformTime::Seconds();
-        S.Editing=Async(EAsyncExecution::ThreadPool,[Native=S.Native,Cmd,File=S.Save,Eye,Pipeline=S.Pipeline]
+        S.Editing=Async(EAsyncExecution::ThreadPool,[Native=S.Native,Cmd,File=S.Save,Eye,Pipeline=S.Pipeline,Keys=MoveTemp(Keys)]
         {
-            return RunEdit(Native,Cmd,File,Eye,Pipeline);
+            return RunEdit(Native,Cmd,File,Eye,Pipeline,Keys);
         });
         if(S.Audit)
         {
@@ -2129,8 +2307,12 @@ void UTerrainStream::Tick(float DeltaSeconds)
             // containing the pawn, which gates collision and queued edits.
             double Distance = Key==Center ? 0. :
                 FVector::DistSquared2D(Eye, FVector((Key.X+.5)*6400.,(Key.Y+.5)*6400.,0));
-            if(ViewOrder && Key!=Center && !InView(Key,Mask))
-                Distance+=FMath::Square((2.*S.Radius+2.)*6400.);
+            const double WindowScore=FMath::Square((2.*S.Radius+2.)*6400.);
+            if(ViewOrder && Key!=Center && !InView(Key,Mask)) Distance+=WindowScore;
+            // Complete inner squares first so a memory reduction keeps a
+            // playable area and doesn't require another burst of generation.
+            if(S.DistanceControl && S.Radius>1)
+                Distance+=2.*WindowScore*FMath::Max(FMath::Abs(X),FMath::Abs(Y));
             if(Distance<Best)
             {
                 Second=Best; Other=Next;

@@ -13,9 +13,12 @@ struct FHillsideLight
     void Camera(bool Submerged,float Dt);
     void SetPhoto(bool On);
     UTexture2D* Atlas=nullptr;
+    FIntPoint AtlasTile=FIntPoint::ZeroValue;
+    bool AtlasMoved=true;
     class UDirectionalLightComponent *Sun=nullptr,*Moon=nullptr;
     class USkyLightComponent* Sky=nullptr;
     UMaterialInstanceDynamic* Terrain=nullptr;
+    UMaterialInstanceDynamic* Distant=nullptr;
     UMaterialInstanceDynamic* Foliage=nullptr;
     UMaterialInstanceDynamic* Clouds=nullptr;
     TArray<SdfLamp> Lamps;

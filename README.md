@@ -2,13 +2,24 @@
 
 [Changelog](CHANGELOG.md) · [Remaining plan](REMAINING_PLAN.md) · [Technical debt](TECHNICAL_DEBT.md) · [Original milestones](PLAN.md) · [Measurements](MEASUREMENTS.md) · [Workshop performance](Measurements/Performance/index.html) · [Rendering and forest comparison](Measurements/Steady/index.html) · [First-frame comparison](Measurements/FirstFrame/index.html)
 
-This is the UE 5.9 Win64 project. The runtime plugin streams a 3×3 grid of 64-block terrain tiles into the engine Entry map. Normal play opens at the hillside workshop. Editing and authored scenes need a usable CUDA device. Direct mesh sharing also needs a matching D3D12 adapter. The CPU fallback provides ordinary terrain. The benchmark retains the earlier procedural scene with collision and editing disabled.
+This is the UE 5.9 Win64 project. The runtime plugin streams a configurable grid of 64-block terrain tiles into the engine Entry map, starting at 3×3 by default. Normal play opens at the hillside workshop. Editing and authored scenes need a usable CUDA device. Direct mesh sharing also needs a matching D3D12 adapter. The CPU fallback provides ordinary terrain. The benchmark retains the earlier procedural scene with collision and editing disabled.
 
 ## Play the workshop
+
+Press **Tab** or **tilde** in a Development build to open the console. Tab again expands it, and a third press closes it. Use the arrow keys for command completion. Escape clears typed text or closes an empty console.
+
+Run `./Tools/Launch.ps1 -Radius 4` or enter `sdf.GenerationRadius 4` in the Development console for a 9×9 square of 64 m tiles (576 m across). Press **I** to see the resident and requested tile counts. The default radius is 1 and the range is 0–16. Coverage follows the player's tile, so the distance to each edge varies with position. Every tile has full terrain, collision and trees. Cave and torch fill use the nearest 3×3 tiles. Farther tiles use outdoor lighting until they enter that area. Fixed benchmark and diagnostic presets retain their original ranges.
+
+Larger windows fill from the center outward. If available Windows commit falls below 4 GiB, free physical memory falls below 2 GiB, or the reported local GPU budget has less than 1 GiB left, the game reduces the radius toward 1. The HUD shows the reason and the new radius. Enter a larger radius again to retry after freeing memory. Sudden increases in memory use can still cause allocation failures. See the [radius 12 tests](MEASUREMENTS.md#packaged-development-at-radius-12) for measured costs and an example of automatic reduction.
+
+After changing the native streaming code, rebuild both SdfCuda and SdfCraftEditor. Run `./Tools/TestDistance.ps1 -Configuration Editor -Live` to check radius changes in one session. The test expands from 9 to 81 tiles, cuts and undoes a seam edit, visits the cove, shrinks to 25 tiles and returns to 81. It saves screenshots and frame data under `Saved/Distance` without saving the workshop.
+
+After rebuilding the package, run `./Tools/TestDistance.ps1 -Radii 1,2,4` for sequential, stationary captures at 1280×720 with VSync off and the clock frozen. Add `-Software` or `-Raster` to compare lighting modes. Each fresh process fills its range, warms up for 120 ready frames, then records 600 steady frames. `Saved/Distance` contains raw frame CSVs and a summary of readiness time, frame percentiles, worst frame including streaming, tree counts, process working set, process commit, available system commit and local GPU use. Readiness measures collision and mesh publication. GPU presentation can follow later. These measurements include per-frame capture overhead. Start with small radii and increase gradually. Radius 16 requests 1,089 full tiles.
 
 | Input | Action |
 | --- | --- |
 | Mouse, WASD, Q / E | Look, move, descend / ascend in flight |
+| Hold either Shift | Fly at 3× speed (45 m/s), including vertical movement. Release to return to 15 m/s. |
 | F, Space | Toggle walking when the area is ready, jump while walking |
 | H / B / N / C / T | Workshop, bridge, tunnel, cove or watchtower |
 | V | Cycle both basins through the original material, three imported TestWater looks and the enhanced basin material |
@@ -58,6 +69,8 @@ The clock starts at noon and runs a full day in 24 minutes. F5 and F9 include th
 Use `-SdfHour=17.6 -SdfFreeze` for a fixed sun and cloud pose. Exposure is fixed during play as well. The `-SdfNoTreeShadows` and `-SdfNoCloudShadows` switches isolate each shadow contribution. Run `./Tools/TestLighting.ps1 -Configuration Development -Matrix` for captures and repeated edit traces under `Saved/Lighting`. For Lumen Scene and Reflection View, run `./Tools/TestLighting.ps1 -Diagnostics` after packaging Development. Both normal packages cook distance-field shaders. The test waits for the surface cache after cutting the workshop wall and after undo, then checks that the pier between the door and window disappears and returns. Run `./Tools/TestLighting.ps1 -Buffers` to capture SceneDepth and Velocity in the editor game process. For a fresh editor rebuild of the bundled sky and torch assets run the Python command below with `Tools/Lighting.py`, then run `Tools/Landscape.py` for terrain shading.
 
 ## Forest and art tools
+
+Shrubs grow within 8 m of a forest edge. The [placement rule](Native/ForestEdge.h) checks eight directions for a crossing of the forest density contour at 0.15 and requires at least two other trees within 12 m. The original climate, seed and shade tests still apply. Placement uses neighboring trees from the generator, so streaming order and cutting down a tree do not move shrubs. Older saves also use the new distribution when terrain regenerates. Launch with the environment variable `SDF_LEGACY_SHRUBS=1` to reproduce the original layout. The source comparison scripts select it automatically.
 
 The native session builds 115 seed variants from the original species and age recipes. The CUDA source job stamps the chosen variant into gameplay voxels. An intact site uses an Unreal instanced static mesh grouped by variant. Shrubs and saplings up to 3 m tall retain all leaf cards. Taller trees switch to a distant LOD that keeps every third spray once the crown occupies a small part of the screen. Separate tiles share one instance when a crown overlaps the border. Mining or CSG at that site removes its instance and generates surviving geometry in the same local frame. Large trunks use the same cross section at every height of a vertical cut so the rings continue down the split. Restoring a tree returns the site to its batch.
 

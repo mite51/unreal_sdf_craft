@@ -50,8 +50,10 @@ int main(int argc,char** argv) try
     unsigned ordinary=0,adaptive=0,reused=0;
     std::vector<SdfVertex> savedVertices[2];
     std::vector<unsigned> savedIndices[2];
-    for(int k=0;k<13;++k) {
-        int x=k>=9 ? 0 : k%3-1;
+    // Start with an ordinary shoreline before the workshop and history tests.
+    for(int k=-1;k<13;++k) {
+        int x=k<0 ? -2 : k>=9 ? 0 : k%3-1;
+        int z=k<0 ? 0 : -5;
         if (k>=9 && k<=11) {
             SdfCommand edit{};
             edit.Origin[0]=.05f;
@@ -71,8 +73,8 @@ int main(int argc,char** argv) try
             require(SdfEdit(s,&cmd,&result),"Workshop failed");
         }
         SdfTileView tile{},parts[16]{};
-        require(!SdfBuildParts(s,x,-5,k>=9?0x31:k==8?0x101:0xffff,&tile,parts),"Tile failed");
-        if (k==0) {
+        require(!SdfBuildParts(s,x,z,k>=9?0x31:k==8?0x101:0xffff,&tile,parts),"Tile failed");
+        if (k<0) {
             // A real D3D12 device whose LUID cannot match any CUDA adapter.
             ComPtr<IDXGIAdapter> warp;
             ComPtr<ID3D12Device> other;
@@ -82,7 +84,7 @@ int main(int argc,char** argv) try
             const int fallback=SdfPrepare(other.Get());
             require(fallback>=0,"No CUDA compute fallback");
             SdfTransfer rejected{};
-            require(SdfTransferTile(s,other.Get(),x,-5,parts,audit,&rejected)==-2 &&
+            require(SdfTransferTile(s,other.Get(),x,z,parts,audit,&rejected)==-2 &&
                 !rejected.Mask && !rejected.Resource && !rejected.Submitted,"Unsafe cross-adapter transfer");
             require(parts[0].Vertices && parts[0].Indices && parts[0].IndexCount,"Missing host fallback");
             require(SdfPrepare(device.Get())==index,"Cannot recover matching device");
@@ -146,7 +148,7 @@ int main(int argc,char** argv) try
                     "Reused a held buffer");
         }
         SdfTransfer batch{};
-        int code=SdfTransferTile(s,device.Get(),x,-5,parts,audit,&batch);
+        int code=SdfTransferTile(s,device.Get(),x,z,parts,audit,&batch);
         if(code) {printf("Transfer status %d on tile %d\n",code,k);return 1;}
         require(batch.Bytes && bool(batch.CheckBytes)==audit && batch.Ready%2==1,"Empty or invalid batch");
         printf("tile %d slot %u ready %llu columns %04x all %04x bytes %u\n",k,batch.Slot,
@@ -182,6 +184,7 @@ int main(int argc,char** argv) try
         void* raw=nullptr;
         D3D12_RANGE range{0,batch.Bytes};
         check(dst->Map(0,&range,&raw));
+        bool grassSide=false, sandSide=false;
         for(int n=0;n<16;++n) if(batch.Mask&(1<<n)) {
             auto& part=parts[n];
             auto* words=reinterpret_cast<const unsigned*>(static_cast<const char*>(raw)+batch.Offset[n]);
@@ -193,6 +196,14 @@ int main(int argc,char** argv) try
                         std::abs(pos[1]-100*a.Position[2])<.021f &&
                         std::abs(pos[2]-100*a.Position[1])<.021f,"Wrong D3D12 position");
                 require(words[9*nv+j]==(0xff000000u|(a.Blend[2]<<16)|(a.Blend[3]<<8)),"Wrong material");
+                // At (-118,47) two grass and two sand columns meet. Both
+                // materials must receive the same half-float V in D3D12.
+                if (k<0 && a.UV[0]==-2 && a.Position[0]==10 && a.Position[2]==47) {
+                    require(a.Blend[0]==128 && a.UV[1]==.5f,"Wrong shore coverage");
+                    require((words[5*nv+4*j]>>16)==0x3800u,"Missing sand coverage in D3D12");
+                    grassSide |= a.Layers[0]==2;
+                    sandSide |= a.Layers[0]==4;
+                }
             }
             auto* ix=words+10*nv;
             for(int j=0;j<part.IndexCount;j+=3) {
@@ -201,6 +212,7 @@ int main(int argc,char** argv) try
                     (ix[j+1]==a[2] && ix[j+2]==a[1])),"Wrong D3D12 triangle");
             }
         }
+        if(k<0) require(grassSide && sandSide,"Missing grass/sand boundary");
         dst->Unmap(0,nullptr);
     }
     require(ordinary && adaptive && reused,"Insufficient transfer coverage");

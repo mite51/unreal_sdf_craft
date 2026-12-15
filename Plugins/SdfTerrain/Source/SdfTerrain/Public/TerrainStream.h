@@ -21,6 +21,7 @@ public:
     bool ShowInspector=false;
     FString Inspector() const;
     FString ClockText;
+    FString DistanceText;
     FString Status = TEXT("Loading hillside");
     FVector Preview = FVector::ZeroVector;
     int32 PreviewTool = 0;
@@ -36,6 +37,7 @@ public:
 private:
     TSharedPtr<FStreamState> State;
     UPROPERTY() TObjectPtr<UMaterialInterface> Material;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DistantMaterial;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> PrefabMaterial;
     UPROPERTY() TObjectPtr<AActor> Root;
 };

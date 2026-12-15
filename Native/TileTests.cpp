@@ -1,5 +1,6 @@
 #include "SdfNative.h"
 #include "world.h"
+#include "trees/tree_prefab.h"
 #include <cstdio>
 #include <chrono>
 #include <fstream>
@@ -156,9 +157,25 @@ static void checkEditing(SdfSession* session)
     if (act(A::Pick).Hit[1] >= original-.02f) throw std::runtime_error("Voxel still filled");
     act(A::Undo);
     if (std::abs(act(A::Pick).Hit[1]-original)>.02f) throw std::runtime_error("Undo failed");
+    // A distant job must not evict the workshop's editable source columns.
+    SdfSetStreamWindow(session,0,-5,4);
+    SdfTileView distant{}, distantParts[16]{};
+    if(auto e=SdfBuildParts(session,4,-9,1,&distant,distantParts)) throw std::runtime_error(e);
     auto cut = act(A::Cut);
     if (cut.DirtyMask != 3 || cut.PrimitiveCount != count+1) throw std::runtime_error("Seam invalidation failed");
     if (cut.Chunks[0]!=0x88 || cut.Chunks[1]!=0x11) throw std::runtime_error("Unexpected seam neighbours");
+    // Query each side separately and repeat: continuation queries must not
+    // clear dirty state or execute the modifying action again.
+    const auto savedCmd=cmd;
+    for(int t:{1,0,1})
+    {
+        cmd.TileCount=1;
+        cmd.TileX[0]=savedCmd.TileX[t]; cmd.TileZ[0]=savedCmd.TileZ[t];
+        const auto probe=act(A::QueryDirty);
+        if(!probe.Valid || probe.Chunks[0]!=cut.Chunks[t]) throw std::runtime_error("Dirty continuation lost masks");
+    }
+    cmd=savedCmd;
+    SdfSetStreamWindow(session,0,-5,1);
     for (int t=0;t<2;++t)
     {
         SdfTileView stats{}, parts[16]{};
@@ -312,6 +329,16 @@ static void checkForest(SdfSession* s)
         return result;
     };
     auto before=snapshot();
+    // Only count roots inside this tile. Crowns may be present in both tiles.
+    // The original layout also scattered five more bushes here.
+    std::vector<std::pair<int,int>> shrubs;
+    for (const auto& tree : before)
+        if (tree.Slot / (AGE_COUNT * TreePrefabs::variations) == TREE_BUSH &&
+            tree.X >= 0 && tree.X < 64 && tree.Z >= -320 && tree.Z < -256)
+            shrubs.emplace_back(tree.X, tree.Z);
+    std::sort(shrubs.begin(), shrubs.end());
+    const std::vector<std::pair<int,int>> edgeShrubs{{16,-291},{41,-287},{47,-279},{60,-292}};
+    if (shrubs != edgeShrubs) throw std::runtime_error("Forest edge shrub placement changed");
     SdfCommand cmd{};
     auto path=std::filesystem::absolute("forest-v4.sdf");
     cmd.File=path.c_str();
@@ -391,7 +418,7 @@ static void checkForest(SdfSession* s)
             visible+=SdfVisibleChunks(s,x,z);
         }
         printf("Hillside radius 8 %d sources, %d visible with trees\n",loaded,visible);
-        if (loaded!=197 || visible!=49) throw std::runtime_error("Source visibility mismatch");
+        if (loaded!=197 || visible!=27) throw std::runtime_error("Forest edge visibility mismatch");
         printf("Forest %zu trees, mined (%d,%d,%d) slot %d, %d cells retained\n",before.size(),t.X,t.Y,t.Z,t.Slot,after[i].Cells);
         // The packaged prefab scene includes the carved bridge basin.
         act(SdfAction::Workshop);

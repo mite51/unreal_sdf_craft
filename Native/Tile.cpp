@@ -50,6 +50,7 @@ struct SdfSession
     explicit SdfSession(bool adaptivePacing) : Pacing(adaptivePacing) {}
     std::unique_ptr<ChunkSDFEngine> SecondEngine;
     bool SerialOnly=false;
+    int WindowX=0,WindowZ=0,WindowRadius=0;
     Lamps Lights;
     std::deque<Lamps> Past,Future;
     int Device;
@@ -299,17 +300,35 @@ const char* SdfForestRegion(SdfSession* s,int x,int z,uint16_t mask,const SdfTre
     catch (const std::exception& e) { s->Error=e.what(); return s->Error.c_str(); }
 }
 
-static int populate(SdfSession& session, int x, int z)
+static void trimSources(SdfSession& session,int x,int z,int radius)
 {
     auto& world = session.Editor.land.terrain;
-    // Keep adjacent tiles and their one-chunk halos, even on a teleport.
+    const int margin=4*radius+1;
     for (auto it = world.chunks.begin(); it != world.chunks.end();)
     {
         const Chunk& c = *it->second;
-        if (c.cx < x-9 || c.cx > x+12 || c.cz < z-9 || c.cz > z+12)
+        if (c.cx < x-margin || c.cx > x+3+margin || c.cz < z-margin || c.cz > z+3+margin)
             it = world.chunks.erase(it);
         else ++it;
     }
+}
+
+void SdfSetStreamWindow(SdfSession* s,int x,int z,int radius)
+{
+    if(!s || radius<0 || radius>16) return;
+    if(s->WindowRadius==radius && s->WindowX==x && s->WindowZ==z) return;
+    if(radius>1 || s->WindowRadius>1) trimSources(*s,4*x,4*z,radius);
+    s->WindowX=x;
+    s->WindowZ=z;
+    s->WindowRadius=radius;
+}
+
+static int populate(SdfSession& session, int x, int z)
+{
+    auto& world = session.Editor.land.terrain;
+    // The default cache covers any pair of tiles in a 3x3 window. Larger
+    // windows trim on movement or resize, preserving sources for live edits.
+    if(session.WindowRadius<=1) trimSources(session,x,z,2);
     std::vector<SourceJobs::Coord> missing;
     for (int j = z-1; j <= z+4; ++j)
         for (int i = x-1; i <= x+4; ++i)
@@ -697,6 +716,21 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
     try
     {
         if (cmd.TileCount < 0 || cmd.TileCount > 9) throw std::runtime_error("Invalid tile count");
+        auto collectDirty=[&]()
+        {
+            for(int t=0;t<cmd.TileCount;++t) for(int n=0;n<16;++n)
+            {
+                const auto* chunk=world.find(4*cmd.TileX[t]+n%4,4*cmd.TileZ[t]+n/4);
+                if(chunk && chunk->dirty) { result->DirtyMask|=1<<t; result->Chunks[t]|=uint16_t(1<<n); }
+            }
+        };
+        // Continuations must preserve the flags from the modifying command.
+        if(cmd.Action==SdfAction::QueryDirty)
+        {
+            collectDirty();
+            result->Valid=true;
+            return true;
+        }
         if (session->Device < 0 && cmd.Action != SdfAction::Pick)
             throw std::runtime_error("Editing requires CUDA");
         for (auto& item : world.chunks) item.second->dirty = false;
@@ -871,12 +905,7 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
         result->Valid=true;
         result->LampCount=int(session->Lights.size());
         std::copy(session->Lights.begin(),session->Lights.end(),result->Lamps);
-        for (int t=0; t<cmd.TileCount; ++t)
-            for (int n=0; n<16; ++n)
-            {
-                const auto* chunk = world.find(4*cmd.TileX[t]+n%4,4*cmd.TileZ[t]+n/4);
-                if (chunk && chunk->dirty) { result->DirtyMask |= 1<<t; result->Chunks[t] |= uint16_t(1<<n); }
-            }
+        collectDirty();
         result->PrimitiveCount = int(land.state.primitives.size());
         result->VoxelCount = int(land.state.voxelEdits.size());
         std::snprintf(result->Message,sizeof(result->Message),"%s",editor.notice.c_str());

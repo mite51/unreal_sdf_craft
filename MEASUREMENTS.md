@@ -1423,3 +1423,35 @@ We also ran [two rounds with the usual game profile](Measurements/FirstFrame/rep
 We traced one separate 1440p Development launch per mode. The [exported timings](Measurements/FirstFrame/raw.zip) show seven tree-material pipeline creation tasks on the PSO precompile pool in each capture. Relative to the first Sdf_FrameSample, they ran at +15.8 to +23.6 ms with the previous path, +4.7 to +7.4 ms with prefetched collision alone and −308.6 to −306.9 ms with both changes. The combined path staged and published the center on the first tick.
 
 The combined Development capture still had 45 graphics and 40 compute pipeline creation scopes starting after the first sample. The longest early tick spanned 39.1 ms and included 36.7 ms of game-thread render synchronization. These inclusive waits overlap work on other threads. The trace confirms earlier tree preparation. It does not establish a single cause for the long tick or reproduce a clean driver cache. Next, correlate first-scene renderer work and pipeline misses with the synchronization wait before tuning the lighting or visibility settings.
+
+## Generation distance, December 14, 2026
+
+The [first distance sweep](Measurements/Distance/summary.csv) used UE 5.9 Development Editor in game mode, D3D12 hardware Lumen, an RTX 4090 (621.40) and an i9-12900K. Each radius started in a fresh process with the same workshop view at noon, 1280×720, VSync off. Run `./Tools/TestDistance.ps1 -Configuration Editor -Radii 1,2,4,8` to repeat it. Click a radius for the frame trace.
+
+| Radius | Tiles | Width (m) | Trees | Ready (s) | Steady median (ms) | Steady p95 (ms) | Peak working set (MiB) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [1](Measurements/Distance/Radius1.csv) | 9 | 192 | 377 | 0.82 | 4.82 | 6.39 | 3,451 |
+| [2](Measurements/Distance/Radius2.csv) | 25 | 320 | 895 | 1.19 | 6.31 | 8.04 | 3,477 |
+| [4](Measurements/Distance/Radius4.csv) | 81 | 576 | 2,465 | 2.44 | 7.23 | 9.40 | 3,852 |
+| [8](Measurements/Distance/Radius8.csv) | 289 | 1,088 | 9,561 | 6.61 | 7.68 | 9.29 | 5,181 |
+
+Readiness starts at terrain initialization and ends on the first tick with all tiles and collision published. The steady sample covers 600 ticks after 120 ready ticks. Peak working set covers the entire process during capture and excludes dedicated GPU memory. Radius 8 added about 4.17 seconds of fill time and 1.3 GiB of working set over radius 4. The camera faces the workshop and a nearby slope. One stationary run per radius cannot establish a limit for flight or open vistas.
+
+### Packaged Development at radius 12
+
+The original crash followed a live change from 1 to 12. D3D12 failed to create a heap with `E_OUTOFMEMORY`. Windows reported only 176 MiB of system commit available, even though 21,277 MiB of physical memory remained free and local GPU use was 6,133 MiB against a 23,374 MiB budget. The updated game checks all three budgets as it fills successive rings.
+
+Both retests reached 625 tiles, 1,600 m across, with 19,734 trees. Each used the stationary 1280×720 setup above. The live test sent Tab, `sdf.GenerationRadius 12` and Enter to the game window after all nine starting tiles were ready. Its fill time begins on the first tick at radius 12.
+
+| Run | Fill (s) | Steady median (ms) | Steady p95 (ms) | Peak process commit (MiB) | Minimum free commit (MiB) | Peak local GPU use (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Start at 12](Measurements/Distance/Development12.csv) | 12.40 | 7.71 | 10.56 | 13,439 | 11,059 | 7,792 |
+| [Tab, 1 to 12](Measurements/Distance/Tab12.csv) | 11.88 | 7.51 | 10.34 | 13,473 | 10,832 | 7,791 |
+
+Process commit grew by about 7.4 GiB between entering the command and reaching 625 tiles. Both runs had substantially more system commit available than the original session. Both logged occasional transfers through host memory.
+
+A [separate pressure test](Measurements/Distance/LowCommit.csv) used `-SdfRadius=12 -DPCVars=memory.WindowsPlatformMemoryGetStatsLimitTotalGB=13` to simulate limited memory in Unreal. The game reduced the radius to 8 with 3,979 MiB of reported commit remaining, then to 7 with 4,087 MiB remaining. It completed 720 consecutive ready frames at 225 tiles. These simulated memory values apply only to that test.
+
+### Forest edge shrubs
+
+The distance traces above use the original shrub distribution. In a separate radius 4 comparison, the native prefab generator sampled the 81 tiles centered on (0, −5), counting each planting site once even when its crown crossed a tile boundary. The [edge filter](Native/ForestEdge.h) kept 205 of 1,119 shrubs, a reduction of 81.7%. All 1,346 non-shrub trees retained their coordinates, catalog slots and rotations. The total dropped from 2,465 to 1,551. The historical arrival comparison uses the original layout because the number of visible chunks containing vegetation drops from 49 to 27 under the new rule.

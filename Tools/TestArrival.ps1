@@ -11,7 +11,12 @@ for ($i=0;$i -lt $Runs;$i++) {
     if ($NoEarlyFonts) { $flags+=' -SdfNoEarlyFonts' }
     if ($NoPrefetch) { $flags+=' -SdfNoPrefetch' }
     $launchTimer=[Diagnostics.Stopwatch]::StartNew()
-    $process=Start-Process -FilePath $exe -ArgumentList $flags -PassThru -WindowStyle Hidden
+    # This fixture compares the same 49 visible forest chunks as minecraft_sdf.
+    $previous=$env:SDF_LEGACY_SHRUBS
+    try {
+        $env:SDF_LEGACY_SHRUBS='1'
+        $process=Start-Process -FilePath $exe -ArgumentList $flags -PassThru -WindowStyle Hidden
+    } finally { $env:SDF_LEGACY_SHRUBS=$previous }
     $started=$process.StartTime.ToUniversalTime()
     if (!$process.WaitForExit(120000)) { throw "Timed out waiting for arrival test PID $($process.Id)" }
     $launchTimer.Stop()

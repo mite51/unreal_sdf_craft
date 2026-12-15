@@ -21,6 +21,9 @@ public:
     void BeginPlay() override;
     void Tick(float Dt) override;
     void Fly(bool Enable);
+
+private:
+    float NormalAcceleration = 0.f;
 };
 
 UCLASS()

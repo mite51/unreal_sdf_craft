@@ -118,7 +118,7 @@ void FHillsideLight::Update(const SdfResult& Result)
 
 void FHillsideLight::Flush(AActor* Root)
 {
-    if(!Atlas || (Field.dirty.empty() && !Refresh)) return;
+    if(!Atlas || (Field.dirty.empty() && !Refresh && !AtlasMoved)) return;
     if(Refresh)
     {
         for(auto* C:Props) C->DestroyComponent();
@@ -155,7 +155,11 @@ void FHillsideLight::Flush(AActor* Root)
         Refresh=false;
     }
     Field.solve();
-    for(auto [K,Brick]:Field.live) if(Brick->updating)
+    // The toroidal atlas holds exactly twelve chunks along either axis.
+    // Distant tiles use ordinary surface lighting rather than aliasing it.
+    for(auto [K,Brick]:Field.live) if((Brick->updating || AtlasMoved) &&
+        K.first>=(AtlasTile.X-1)*4 && K.first<(AtlasTile.X+2)*4 &&
+        K.second>=(AtlasTile.Y-1)*4 && K.second<(AtlasTile.Y+2)*4)
     {
         auto* Bytes=new uint8[sizeof(Brick->cells)];
         const uint8 U=(K.first&15)<<4,V=(K.second&15)<<4;
@@ -167,6 +171,7 @@ void FHillsideLight::Flush(AActor* Root)
         auto* Region=new FUpdateTextureRegion2D(((K.first%12+12)%12)*256,((K.second%12+12)%12)*128,0,0,256,128);
         Atlas->UpdateTextureRegions(0,1,Region,512,2,Bytes,[](uint8* Data,const FUpdateTextureRegion2D* R){delete[] Data; delete R;});
     }
+    AtlasMoved=false;
 }
 
 void FHillsideLight::SetPhoto(bool On)
@@ -221,7 +226,7 @@ void FHillsideLight::Tick(AActor* Root,FVector Eye,float Dt)
     // Keep some sky fill at the horizon so the ground remains readable.
     // The moon lifts this floor even where its direct light is blocked.
     const float SkyFill=FMath::Lerp(.15f,1.f,Day)+.15f*Moonlight;
-    for(auto* Surface:{Terrain,Foliage}) if(Surface)
+    for(auto* Surface:{Terrain,Foliage,Distant}) if(Surface)
     {
         Surface->SetScalarParameterValue(TEXT("Daylight"),SkyFill);
         Surface->SetScalarParameterValue(TEXT("Twilight"),Twilight);

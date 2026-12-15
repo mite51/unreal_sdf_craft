@@ -24,7 +24,7 @@ static_assert(sizeof(SdfTileView)==88, "Preserve Win64 tile and tree layout");
 
 enum class SdfAction : int32_t
 {
-    Workshop, Pick, Mine, Place, Cut, Add, Paint, Undo, Redo, Save, Load, PreviewCut, PreviewAdd, Rotate, Tilt, Raise, Lower, Grow, Shrink, Torch
+    Workshop, Pick, Mine, Place, Cut, Add, Paint, Undo, Redo, Save, Load, PreviewCut, PreviewAdd, Rotate, Tilt, Raise, Lower, Grow, Shrink, Torch, QueryDirty
 };
 
 struct SdfCommand
@@ -111,6 +111,8 @@ extern "C"
     SDF_NATIVE int SdfGuides(SdfSession*,const SdfGuide** Guides,int X,int Z,float* Biome);
     SDF_NATIVE const char* SdfRecipe(SdfSession*,int Slot,uint32_t Seed,const wchar_t* Output,SdfTree* Tree);
     SDF_NATIVE SdfSession* SdfCreate(int Device);
+    // Call between jobs. Retain generated sources in the interactive window.
+    SDF_NATIVE void SdfSetStreamWindow(SdfSession*,int TileX,int TileZ,int Radius);
     SDF_NATIVE const char* SdfBenchmarkWindow(SdfSession*,int X,int Z,int Edit,int Parity,SdfWindow*);
     // Single game-thread publisher. May run concurrently with a mesh job.
     SDF_NATIVE bool SdfTryLimitFrame(SdfSession*);

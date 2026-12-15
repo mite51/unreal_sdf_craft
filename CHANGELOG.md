@@ -4,6 +4,16 @@
 
 Initial local snapshot of the Unreal Engine 5.9 Win64 project. The [play guide](README.md) covers controls and setup. The [remaining plan](REMAINING_PLAN.md) tracks performance and release verification.
 
+### Terrain, foliage and lighting fixes
+
+- Matched ground heights across chunk boundaries to remove hanging strips beneath the terrain, including near the castle. Kept seams sealed around excavations and overhangs.
+- Smoothed jagged mountain ridges and improved how grass blends into rock on steep slopes.
+- Grounded tree trunks and shrub stems on uneven terrain. Kept full foliage on shrubs and saplings up to 3 m tall and delayed the switch to simpler foliage on larger trees.
+- Fixed repeated end grain on mined trunks. Growth rings now continue as lengthwise lines down the sides of a split.
+- Reduced shadow shimmer near water, leaf reflections at night and excess foliage brightness at twilight. Moonrise now brightens the hillside as shadows appear.
+- Stopped cave torches from lighting exterior walls through solid terrain while preserving direct light through openings.
+- Added native regression tests and repeatable visual checks for terrain seams, foliage, cut wood, torchlight and the transition from sunset through dawn.
+
 ### Workshop and construction
 
 - Added a playable hillside workshop, bridge, tunnel, watchtower and coastal cove. Added flight, ground movement, jumping, location shortcuts and a terrain status overlay.

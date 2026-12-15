@@ -70,17 +70,23 @@ if (finish==8)
 }
 #endif
 #ifndef SDF_PREFAB_ONLY
-// U=-2 marks heightfield caps. Their four incident columns share a
-// coverage value, so both sides of a grass/stone edge use the same mix.
+// U=-2 marks heightfield caps. V is the non-sand fraction at the same
+// shared corners as Spread. Grass and snow cover the base below, so
+// normalize sand against only the uncovered part to avoid a rock rim.
 bool cap=Coords.x < -1.5 && finish<=2;
+float sand=cap ? saturate((1.-Coords.y)/max(.001,1.-Spread.x-Spread.y)) : 0.;
+float3 sandTint=float3(.91,.68,.42);
 float3 c;
-if (cap && (id==3 || (id==2 && Spread.x>0))) {
+if (sand>=1.) {
+    c=S.pack(4,p.xy,Mode,Ground,GroundSampler,Classic,ClassicSampler)*sandTint;
+} else if (cap && (id==3 || (id==2 && Spread.x>0) || sand>0.)) {
     float3 w=axis*axis;
     w*=w;
     w/=max(.001,w.x+w.y+w.z);
     c=.74*(w.x*S.pack(3,float2(p.y,-p.z),Mode,Ground,GroundSampler,Classic,ClassicSampler)
           +w.y*S.pack(3,float2(p.x,-p.z),Mode,Ground,GroundSampler,Classic,ClassicSampler)
           +w.z*S.pack(3,p.xy,Mode,Ground,GroundSampler,Classic,ClassicSampler));
+    if (sand>0.) c=lerp(c,S.pack(4,p.xy,Mode,Ground,GroundSampler,Classic,ClassicSampler)*sandTint,sand);
 } else {
     c=S.pack(id,uv,Mode,Ground,GroundSampler,Classic,ClassicSampler);
 }
@@ -137,6 +143,6 @@ if(!cap && id==3 && style==0) {
     float3 facet=abs(normalize(cross(ddx(p),ddy(p))+1e-9));
     c*=.59+.18*facet.z+.07*facet.x;
 }
-if(id==4 && style==0) c*=float3(.91,.68,.42);
+if(id==4 && style==0 && !cap) c*=sandTint;
 return c*max(.008,max(light.x*light.x,light.y*.7));
 #endif

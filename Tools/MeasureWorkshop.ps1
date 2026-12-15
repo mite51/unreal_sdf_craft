@@ -35,7 +35,11 @@ function Invoke-Measurement([string]$Name,[string]$Exe,[string]$Flags,[string]$E
     $argsText=$Flags.Replace('{dir}',$dir)
     "$Name $Flags"|Add-Content "$base/order.txt"
     $timer=[Diagnostics.Stopwatch]::StartNew()
-    $p=Start-Process -FilePath $Exe -ArgumentList $argsText -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir/stdout.log" -RedirectStandardError "$dir/stderr.log"
+    # Match the pinned source world's tree and shrub populations.
+    try {
+        if($Exe -eq $ue){$env:SDF_LEGACY_SHRUBS='1'}
+        $p=Start-Process -FilePath $Exe -ArgumentList $argsText -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir/stdout.log" -RedirectStandardError "$dir/stderr.log"
+    } finally { $env:SDF_LEGACY_SHRUBS=$null }
     $launched=$p.StartTime.ToUniversalTime()
     $timeout=if($Suite -in 'Arrival','Profile','Schedule','Coverage'){90000}else{[math]::Max(180000,45000*$Loops)}
     if($Sample){

@@ -22,6 +22,13 @@ if not device:
     world = replace((source / "world.cpp").read_text(), '"source_columns.h"', '"AlpineHeight.h"')
     write("RuntimeColumns.cpp", replace(world, "sampleHeight(", "alpineHeight(", 2))
 
+    # CPU and CUDA both call this host placement pass before stamping voxels.
+    # Filter only the final bush candidates so surviving sites keep their keys.
+    placement = (source / "trees/tree_placement.cpp").read_text()
+    placement = replace(placement, "if (!shaded) out.push_back",
+                        "if (!shaded && ForestEdge::allowsShrub(x, z, forest, trees)) out.push_back")
+    write("RuntimePlacement.cpp", '#include "ForestEdge.h"\n' + placement)
+
     # Planting sites are one block above the floor of the shaped cap.
     # Extend only the first live trunk span, preserving the canopy, voxel
     # ownership, cut faces and shared LODs even after a damaged tree remesh.
@@ -66,19 +73,30 @@ mesh = mesh[:start] + mesh[end:]
 mesh = replace(mesh, "                        bool emittedWall = false;\n", "")
 mesh = replace(mesh, "                            emittedWall = true;\n", "")
 
-# All caps sharing a corner must see the same coverage, including the
-# finished cap itself. Reserve U=-2 for these weights, leaving the SDF
-# cap, painted walls and rim distances on their original convention.
+# All caps sharing a corner must see the same coverage. U=-2 marks these
+# caps, where V is unused by the wall fringe. Keep V=1 away from sand.
+mesh = replace(mesh, "uint8_t& outGrass, uint8_t& outSnow)",
+               "uint8_t& outGrass, uint8_t& outSnow, float& outV)")
 start = mesh.index("    bool canGrass =")
 end = mesh.index("\n}", start)
-mesh = mesh[:start] + """    int grass = 0, snow = 0;
+mesh = mesh[:start] + """    int grass = 0, snow = 0, sand = 0;
     for (int dz = -1; dz <= 0; ++dz)
         for (int dx = -1; dx <= 0; ++dx) {
-            uint8_t f = columnFinish(world, wx + cornerX + dx, wz + cornerZ + dz);
+            int x = wx + cornerX + dx, z = wz + cornerZ + dz;
+            uint8_t f = columnFinish(world, x, z);
             grass += f == 1;
             snow += f == 2;
+            if (!f) {
+                int y = columnShapedY(world, x, z);
+                sand += y >= 0 && world.getBlock(x, y, z) == SAND;
+            }
         }
     outGrass = uint8_t((grass * 255 + 2) / 4);
-    outSnow = uint8_t((snow * 255 + 2) / 4);""" + mesh[end:]
-mesh = replace(mesh, "-1.0f, 1.0f, bi.top, effFin", "-2.0f, 1.0f, bi.top, effFin", 3)
+    outSnow = uint8_t((snow * 255 + 2) / 4);
+    outV = 1.f - sand * .25f;""" + mesh[end:]
+mesh = replace(mesh, "uint8_t bg[4], bs[4];", "uint8_t bg[4], bs[4]; float capV[4];")
+mesh = replace(mesh, "bg[k], bs[k]);", "bg[k], bs[k], capV[k]);")
+for i in range(3):
+    mesh = replace(mesh, f"pickN(tri[{i}]), -1.0f, 1.0f, bi.top, effFin",
+                   f"pickN(tri[{i}]), -2.0f, capV[tri[{i}]], bi.top, effFin")
 write("RuntimeColumns.inl" if device else "RuntimeTerrain.cpp", mesh)
