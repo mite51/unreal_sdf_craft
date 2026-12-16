@@ -115,6 +115,22 @@ int main(int argc,char** argv) try
                     "History restored incorrect geometry");
             }
         }
+        if(k==-1) {
+            // A rapid pair of ordinary uploads can spill beyond the edit
+            // buffers. A held transfer remains protected after CUDA signals.
+            unsigned held=31;
+            for(unsigned i=5;i<7;++i) {
+                SdfTransfer spill{};
+                require(!SdfTransferEditTile(s,device.Get(),x,z,parts,audit,held,&spill) &&
+                        spill.Slot==i && spill.Bytes<=2*1024*1024 && !spill.HostMeshBytes,
+                        "Invalid streaming spill");
+                check(static_cast<ID3D12Fence*>(spill.Fence)->SetEventOnCompletion(spill.Ready,nullptr));
+                held|=1u<<spill.Slot;
+            }
+            SdfTransfer full{};
+            require(SdfTransferEditTile(s,device.Get(),x,z,parts,audit,held,&full)==-6,
+                    "Reused a held streaming buffer");
+        }
         if (k==9) {
             // Keep two completed leases unsubmitted. Force the cursor around
             // the ring and check that the third slot is the only reusable one.

@@ -28,6 +28,7 @@ public:
     int32 Tool = 0;
     bool Interactive = false;
     bool Ready() const;
+    bool GroundReady(FVector Location) const;
     float EditTickRate(float ExistingRate) const;
     int32 Committed = 0;
     double FirstTileMs = 0;

@@ -99,4 +99,6 @@ mesh = replace(mesh, "bg[k], bs[k]);", "bg[k], bs[k], capV[k]);")
 for i in range(3):
     mesh = replace(mesh, f"pickN(tri[{i}]), -1.0f, 1.0f, bi.top, effFin",
                    f"pickN(tri[{i}]), -2.0f, capV[tri[{i}]], bi.top, effFin")
+if not device:
+    mesh += '\n#include "HorizonMesh.inl"\n'
 write("RuntimeColumns.inl" if device else "RuntimeTerrain.cpp", mesh)

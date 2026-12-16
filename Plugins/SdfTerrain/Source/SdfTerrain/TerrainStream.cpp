@@ -46,7 +46,9 @@
 namespace
 {
 TAutoConsoleVariable<int32> GenerationRadius(TEXT("sdf.GenerationRadius"),1,
-    TEXT("Generation radius in 64m tiles (0-16). Ordinary play only; square coverage."));
+    TEXT("View and generation radius in 64m tiles (0-20). Ordinary play only."));
+TAutoConsoleVariable<int32> DetailRadius(TEXT("sdf.DetailRadius"),8,
+    TEXT("Full-detail terrain radius in tiles (8-20). Limited by sdf.GenerationRadius."));
 struct FNativeWorld
 {
     FForestWorker Forest;
@@ -59,6 +61,7 @@ struct FNativeWorld
     bool Play = false, Initialized = false;
     decltype(&SdfEdit) Edit = nullptr;
     decltype(&SdfSetStreamWindow) SetWindow=nullptr;
+    decltype(&SdfBuildHorizon) Horizon=nullptr;
     void* Library = nullptr;
     void* Adapter=nullptr;
     decltype(&SdfTransferTile) Transfer=nullptr;
@@ -86,6 +89,7 @@ struct FNativeWorld
         Destroy = reinterpret_cast<decltype(Destroy)>(FPlatformProcess::GetDllExport(Library, TEXT("SdfDestroy")));
         Edit = reinterpret_cast<decltype(Edit)>(FPlatformProcess::GetDllExport(Library, TEXT("SdfEdit")));
         SetWindow=reinterpret_cast<decltype(SetWindow)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfSetStreamWindow")));
+        Horizon=reinterpret_cast<decltype(Horizon)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfBuildHorizon")));
         Visible=reinterpret_cast<decltype(Visible)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfVisibleChunks")));
         Catalog=reinterpret_cast<decltype(Catalog)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfCatalog")));
         Populate=reinterpret_cast<decltype(Populate)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfForestRegion")));
@@ -133,6 +137,7 @@ FColor SurfaceColor(const SdfVertex& V)
 
 struct FTile
 {
+    bool Coarse=false, Pinned=false;
     FIntPoint Key;
     int Visible=0;
     TSharedPtr<FSdfRenderData> Mesh[16];
@@ -154,6 +159,8 @@ TSharedPtr<FSdfRenderData> ConvertMesh(const SdfTileView& View, bool Play, bool 
     auto& Positions = Data.Vertices.PositionVertexBuffer;
     auto& Attributes = Data.Vertices.StaticMeshVertexBuffer;
     auto& Colors = Data.Vertices.ColorVertexBuffer;
+    Data.VertexCount=View.VertexCount;
+    Data.IndexCount=View.IndexCount;
     Positions.Init(View.VertexCount);
     if(!Direct)
     {
@@ -226,7 +233,7 @@ TSharedPtr<FSdfRenderData> ConvertMesh(const SdfTileView& View, bool Play, bool 
         Data.Welded=Data.Adaptive || LaunchCook;
         TMap<FVector3f,int32> Welded;
         if(Data.Welded) Welded.Reserve(View.VertexCount/4);
-        Data.Points.Reserve(Data.Adaptive?View.VertexCount/4:View.VertexCount);
+        Data.Points.Reserve(Data.Welded?View.VertexCount/4:View.VertexCount);
         Data.Faces.Reserve(View.IndexCount);
         TArray<int32> Map;
         Map.Init(INDEX_NONE,View.VertexCount);
@@ -248,6 +255,11 @@ TSharedPtr<FSdfRenderData> ConvertMesh(const SdfTileView& View, bool Play, bool 
                 Data.Faces.Add(Map[V]);
             }
         }
+    }
+    if(Direct)
+    {
+        Positions.CleanUp();
+        Indices.Empty();
     }
     return Mesh;
 }
@@ -284,9 +296,33 @@ struct FEditSnapshot
     }
 };
 
+bool InLightWindow(FIntPoint Key,FIntPoint Center)
+{
+    // One complete tile of lookahead around the 3x3 material atlas.
+    return FMath::Abs(Key.X-Center.X)<=2 && FMath::Abs(Key.Y-Center.Y)<=2;
+}
+
+TUniquePtr<Cave::Brick> BuildLightBrick(const FSdfRenderData& M,int N)
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_CaveBrick);
+    auto Brick=MakeUnique<Cave::Brick>();
+    const FVector3f Offset((N%4)*16,(N/4)*16,0);
+    for(int I=0;I<M.Faces.Num();I+=3)
+    {
+        float Q[3][3];
+        for(int J=0;J<3;++J)
+        {
+            auto V=M.Points[M.Faces[I+J]]*.01f-Offset;
+            Q[J][0]=V.X; Q[J][1]=V.Y; Q[J][2]=V.Z;
+        }
+        Brick->triangle(Q[0],Q[1],Q[2]);
+    }
+    return Brick;
+}
+
 // No native session calls or UObject access. Forest preparation can write
 // the separate tree list while conversion starts independent Chaos jobs.
-void ConvertParts(FTile& Output,const SdfTileView* Parts,uint16 Mask,bool Baseline,bool Lumen,bool LaunchCook=false)
+void ConvertParts(FTile& Output,const SdfTileView* Parts,uint16 Mask,bool Baseline,bool Lumen,bool LaunchCook=false,bool BuildLight=true,bool Simulate=true)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_ConvertTile);
     FTile* Tile=&Output;
@@ -297,7 +333,7 @@ void ConvertParts(FTile& Output,const SdfTileView* Parts,uint16 Mask,bool Baseli
         if (!(Mask & (1<<N))) return;
         TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_ConvertPart);
         Tile->Mesh[N] = ConvertMesh(Parts[N],true,(Tile->Upload.Mask&(1<<N))!=0,LaunchCook);
-        if(!Baseline || LaunchCook) Tile->Cooks[N]=USdfTileComponent::PrepareCook(Tile->Mesh[N]);
+        if(Simulate && (!Baseline || LaunchCook)) Tile->Cooks[N]=USdfTileComponent::PrepareCook(Tile->Mesh[N]);
         if(Baseline) return;
         auto& M=*Tile->Mesh[N];
         if (!FParse::Param(FCommandLine::Get(),TEXT("SdfStandardWater")))
@@ -311,25 +347,14 @@ void ConvertParts(FTile& Output,const SdfTileView* Parts,uint16 Mask,bool Baseli
             }
         if(M.Faces.Num() && Lumen)
             M.Lumen=MakeShared<FSdfLumen>(M);
-        TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_CaveBrick);
-        M.Light=MakeUnique<Cave::Brick>();
-        const FVector3f Offset((N%4)*16,(N/4)*16,0);
-        for(int I=0;I<M.Faces.Num();I+=3)
-        {
-            float Q[3][3];
-            for(int J=0;J<3;++J)
-            {
-                auto V=M.Points[M.Faces[I+J]]*.01f-Offset;
-                Q[J][0]=V.X; Q[J][1]=V.Y; Q[J][2]=V.Z;
-            }
-            M.Light->triangle(Q[0],Q[1],Q[2]);
-        }
+        if(BuildLight) M.Light=BuildLightBrick(M,N);
     });
     Tile->CpuEnd=FPlatformTime::Seconds();
 }
 
 TSharedPtr<FTile> MakeTile(TSharedPtr<FNativeWorld> Native, FIntPoint Key, uint16 Mask=0xffff,
-                          bool FinishTile=true, TFuture<void>* Background=nullptr, uint32 HeldSlots=0, bool LaunchCook=false)
+                          bool FinishTile=true, TFuture<void>* Background=nullptr, uint32 HeldSlots=0, bool LaunchCook=false,bool BuildLight=true,bool Simulate=true,
+                          bool Distant=false)
 {
     auto Tile = MakeShared<FTile>();
     Tile->Key = Key;
@@ -363,12 +388,36 @@ TSharedPtr<FTile> MakeTile(TSharedPtr<FNativeWorld> Native, FIntPoint Key, uint1
     {
         // Native call wall time includes scheduling, CUDA and host readback.
         TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_NativeMesh);
-        if (const char* Error = Native->Play
-            ? Native->Parts(Native->Session, Key.X, Key.Y, Mask, &View, Parts)
-            : Native->Build(Native->Session, Key.X, Key.Y, &View))
+        if(Distant && Mask==0xffff && Native->Horizon)
         {
-            Tile->Error = UTF8_TO_TCHAR(Error);
-            return Tile;
+            // Both basin meshes depend on exact local triangle crossings.
+            bool Basin=false;
+            for(int Page=0;Page<2;++Page)
+            {
+                const auto Pool=FSdfBasin::ForPage(Page);
+                for(int N=0;N<16;++N) Basin|=Pool.Intersects({Key.X*4+N%4,Key.Y*4+N/4});
+            }
+            if(!Basin)
+            {
+                if(const char* Error=Native->Horizon(Native->Session,Key.X,Key.Y,&View))
+                {
+                    Tile->Error=UTF8_TO_TCHAR(Error);
+                    return Tile;
+                }
+                Tile->Coarse=View.IndexCount>0;
+            }
+            Tile->Pinned=!Tile->Coarse;
+        }
+        if (!Tile->Coarse)
+        {
+            const char* Error = Native->Play
+                ? Native->Parts(Native->Session, Key.X, Key.Y, Mask, &View, Parts)
+                : Native->Build(Native->Session, Key.X, Key.Y, &View);
+            if(Error)
+            {
+                Tile->Error = UTF8_TO_TCHAR(Error);
+                return Tile;
+            }
         }
     }
     const double Conversion = FPlatformTime::Seconds();
@@ -376,7 +425,13 @@ TSharedPtr<FTile> MakeTile(TSharedPtr<FNativeWorld> Native, FIntPoint Key, uint1
     Tile->Metrics = View;
     Tile->Metrics.Vertices = nullptr;
     Tile->Metrics.Indices = nullptr;
-    if (Native->Play)
+    if(Tile->Coarse)
+    {
+        // One raster draw with normal material and directional shadows.
+        // The near square supplies Lumen cards, distance fields and BLAS.
+        Tile->Mesh[0]=ConvertMesh(View,true,false,true);
+    }
+    else if (Native->Play)
     {
         if(Native->Transfer && Native->Adapter)
         {
@@ -407,7 +462,7 @@ TSharedPtr<FTile> MakeTile(TSharedPtr<FNativeWorld> Native, FIntPoint Key, uint1
                 ConvertParts(*Tile,Snapshot->Parts,Mask,false,Lumen);
             });
         }
-        else ConvertParts(*Tile,Parts,Mask,Native->Baseline,Native->Lumen,LaunchCook);
+        else ConvertParts(*Tile,Parts,Mask,Native->Baseline,Native->Lumen,LaunchCook,BuildLight,Simulate);
     }
     else Tile->Mesh[0]=ConvertMesh(View,false);
     if (Native->Prefabs && FinishTile)
@@ -445,9 +500,12 @@ T* AddComponent(AActor* Actor)
 }
 }
 
-// Components are owned by Root. A batch holds only replacements for its mask.
+// A staged edit shares the live tile's owner until the atomic swap.
 struct FChunkGroup
 {
+    bool Coarse=false,Pinned=false;
+    bool Simulated=false;
+    AActor* Owner=nullptr;
     int Visible=0;
     TArray<FTreeSite> Trees;
     USdfTileComponent* Mesh[16]{};
@@ -503,7 +561,7 @@ struct FEditBatch
 // A single producer owns the session from the command through the last
 // transfer. Neither tile is exposed to the game thread until both are done.
 FEditBatch RunEdit(const TSharedPtr<FNativeWorld>& Native,SdfCommand Cmd,const FString& File,
-                   const FVector& Eye,bool Pipeline,const TArray<FIntPoint>& Keys)
+                   const FVector& Eye,bool Pipeline,const TArray<FIntPoint>& Keys,const TSet<FIntPoint>& Coarse)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_EditWorker);
     FEditBatch Batch;
@@ -522,7 +580,13 @@ FEditBatch RunEdit(const TSharedPtr<FNativeWorld>& Native,SdfCommand Cmd,const F
         if(!Native->Edit(Native->Session,&Cmd,&Result) ||
            Cmd.Action==SdfAction::PreviewCut || Cmd.Action==SdfAction::PreviewAdd) return Batch;
         for(int I=0;I<Cmd.TileCount;++I)
-            if(Result.Chunks[I]) Batch.Dirty.Add({Keys[Base+I],Result.Chunks[I]});
+            if(Result.Chunks[I])
+            {
+                const auto Key=Keys[Base+I];
+                // A distant undo can touch one partition of a combined draw.
+                // Replace the whole draw so the other fifteen stay visible.
+                Batch.Dirty.Add({Key,Coarse.Contains(Key) ? uint16(0xffff) : Result.Chunks[I]});
+            }
         // Apply the action once. Further batches only read invalidation masks.
         Cmd.Action=SdfAction::QueryDirty;
     }
@@ -557,6 +621,8 @@ FEditBatch RunEdit(const TSharedPtr<FNativeWorld>& Native,SdfCommand Cmd,const F
     }
     return Batch;
 }
+
+#include "HorizonQueue.inl"
 
 struct FStreamState
 {
@@ -613,9 +679,13 @@ struct FStreamState
     TSharedPtr<struct FWorkshopJourney> Journey;
     TSharedPtr<struct FStreamAudit> Audit;
     TSharedPtr<struct FMotionAudit> Motion;
+    TSharedPtr<struct FFlightBench> Flight;
     FString LightFrames=TEXT("step,ms\n");
     int Target=9, Radius=1, Visible=0, Queued=0;
+    FHorizonQueue Frontier;
+    int Detail=1,CoarseTiles=0,Upgrades=0,Downgrades=0;
     bool DistanceControl=false;
+    bool Retiring=false;
     double NextBudgetCheck=0;
     FString DistanceLimit;
     FString DistanceCapture;
@@ -710,6 +780,21 @@ struct FStreamState
     TFuture<TSharedPtr<FTile>> Pending,Neighbor;
     const bool ReadAhead=!FParse::Param(FCommandLine::Get(),TEXT("SdfSingleTile"));
     TMap<FIntPoint, FChunkGroup> Tiles;
+    TMap<FIntPoint,double> Promotions;
+    TSet<FIntPoint> Releases;
+    double MaxPromotionMs=0;
+    int Promoted=0,Released=0,SourceColumns=0;
+    bool LocalPhysics() const { return DistanceControl && Radius>3; }
+    void SchedulePhysics(FIntPoint Key,FChunkGroup& Group,FIntPoint Center);
+    bool PumpPhysics(FIntPoint Center);
+    float FocusDistance(const FVector& Start,const FVector& Direction,float MaxDistance) const;
+    struct FLightTile
+    {
+        TSharedPtr<FSdfRenderData> Data[16];
+        TUniquePtr<Cave::Brick> Bricks[16];
+    };
+    TMap<FIntPoint,TFuture<TSharedPtr<FLightTile>>> LightJobs;
+    int PeakBricks=0;
     double Start = FPlatformTime::Seconds();
     double Dispatched = 0;
     FString StartupDir;
@@ -720,9 +805,11 @@ struct FStreamState
     bool Failed = false;
 };
 
+#include "TerrainSimulation.inl"
 #include "WorkshopJourney.inl"
 #include "StreamAudit.inl"
 #include "MotionAudit.inl"
+#include "FlightBench.inl"
 #include "WindowBench.inl"
 #include "RouteBench.inl"
 
@@ -736,6 +823,7 @@ void FStreamState::SetWater(UMaterialInterface* Terrain)
 void FStreamState::RefreshWater()
 {
     if(!Water) return;
+    TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_RefreshWater);
     for(int Page=0;Page<2;Page++)
     {
         auto& Pool=Pools[Page];
@@ -874,8 +962,8 @@ FString UTerrainStream::Inspector() const
                 Adaptive+=Mesh->Data->Adaptive;
                 for (int I=0; I<4; ++I) Counts[I]+=Mesh->Data->Features[I];
             }
-    return FString::Printf(TEXT("Radius %d tiles    %d / %d tiles\n"),State->Radius,State->Tiles.Num(),State->Target)+
-        FString::Printf(TEXT("%d trees    %d variants    %d damaged\n%d chunks    %d adaptive    %d pending    %d cooking / staged\nSmooth %d    Crease %d    Corner %d    Seam %d\nLast edit    %d chunks    %.1f ms"),
+    return FString::Printf(TEXT("View %d    Detail %d    %d / %d tiles    %d distant\n"),State->Radius,State->Detail,State->Tiles.Num(),State->Target,State->CoarseTiles)+
+        FString::Printf(TEXT("%d trees    %d batches    %d damaged\n%d meshes    %d adaptive    %d pending    %d cooking / staged\nSmooth %d    Crease %d    Corner %d    Seam %d\nLast edit    %d chunks    %.1f ms"),
         State->Forest.Sites.Num(),State->Forest.Batches.Num(),State->Forest.DamagedCount(),Resident,Adaptive,State->Commands.Num()+State->Rebuild.Num()+int(State->Pending.IsValid())+int(State->Neighbor.IsValid())+int(State->Editing.IsValid()),
         State->Chunks,Counts[0],Counts[1],Counts[2],Counts[3],LastChunks,LastEditMs);
 }
@@ -897,8 +985,9 @@ float UTerrainStream::EditTickRate(float ExistingRate) const
 
 bool UTerrainStream::Ready() const
 {
-    return State && State->Tiles.Num() == State->Target && !State->Pending.IsValid() && !State->Editing.IsValid()
-        && State->Rebuild.IsEmpty() && State->Staged.IsEmpty() && State->Commands.IsEmpty();
+    return State && !State->Frontier.Count && State->Promotions.IsEmpty() && State->Releases.IsEmpty()
+        && !State->Retiring && State->Tiles.Num() == State->Target && !State->Pending.IsValid() && !State->Editing.IsValid()
+        && State->LightJobs.IsEmpty() && State->Rebuild.IsEmpty() && State->Staged.IsEmpty() && State->Commands.IsEmpty();
 }
 
 void UTerrainStream::Deinitialize()
@@ -911,6 +1000,13 @@ void UTerrainStream::Deinitialize()
         UE_LOG(LogTemp, Display, TEXT("Terrain teardown waited %.2f ms"), (FPlatformTime::Seconds()-Start)*1000.);
     }
     if (State && State->Editing.IsValid()) State->Editing.Wait();
+    if(State)
+    {
+        for(auto& Job:State->LightJobs) Job.Value.Wait();
+        if(!State->DistanceCapture.IsEmpty())
+            UE_LOG(LogTemp,Display,TEXT("Terrain light peak %d bricks, RT evicted %llu resumed %llu pending %llu"),
+                State->PeakBricks,SdfEvictedMeshes.load(),SdfResumedMeshes.load(),SdfPendingBuilds.load());
+    }
     if(State && State->Lighting.Photo) State->Lighting.SetPhoto(false);
     if(State && State->SubmittedTransfers)
     {
@@ -1227,6 +1323,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
         return;
     }
     auto& S = *State;
+    const int PreviousRadius=S.Radius;
     if(S.Window) return S.Window->Tick(S,Root,PC,Material);
     if (!S.DistanceControl && Interactive && !S.Native->Baseline && S.Test.IsEmpty() &&
         S.LightTest.IsEmpty() && S.Views.IsEmpty() && !S.Route && !S.Trace)
@@ -1234,19 +1331,28 @@ void UTerrainStream::Tick(float DeltaSeconds)
         S.DistanceControl=true;
         int32 Radius=1;
         if(FParse::Value(FCommandLine::Get(),TEXT("SdfRadius="),Radius))
-            GenerationRadius.AsVariable()->Set(FMath::Clamp(Radius,0,16),ECVF_SetByCode);
+            GenerationRadius.AsVariable()->Set(FMath::Clamp(Radius,0,SdfMaxGenerationRadius),ECVF_SetByCode);
+        int32 Detail=8;
+        if(FParse::Value(FCommandLine::Get(),TEXT("SdfDetailRadius="),Detail))
+            DetailRadius.AsVariable()->Set(FMath::Clamp(Detail,8,SdfMaxGenerationRadius),ECVF_SetByCode);
         FParse::Value(FCommandLine::Get(),TEXT("SdfDistanceCapture="),S.DistanceCapture);
         if (!S.DistanceCapture.IsEmpty())
         {
             IFileManager::Get().MakeDirectory(*S.DistanceCapture,true);
             if(FParse::Param(FCommandLine::Get(),TEXT("SdfDistanceProbe"))) S.DistanceProbe=0;
+            if(FParse::Param(FCommandLine::Get(),TEXT("SdfFlight")))
+            {
+                S.Flight=MakeShared<FFlightBench>();
+                S.TransferDir=S.DistanceCapture;
+                HideHud=true;
+            }
             PC->SetIgnoreLookInput(true);
             PC->SetIgnoreMoveInput(true);
         }
     }
     if (S.DistanceControl)
     {
-        int Requested=FMath::Clamp(GenerationRadius.GetValueOnGameThread(),0,16);
+        int Requested=FMath::Clamp(GenerationRadius.GetValueOnGameThread(),0,SdfMaxGenerationRadius);
         if(Requested>1 && !S.Native->SetWindow)
         {
             UE_LOG(LogTemp,Error,TEXT("Extended terrain streaming requires rebuilding SdfCuda.dll"));
@@ -1260,7 +1366,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
         const bool CheckBudget=Requested>1 && (ResizeRequested || Now>=S.NextBudgetCheck);
         FPlatformMemoryStats Memory;
         FRHIMemoryStats Video{};
-        if(CheckBudget || !S.DistanceCapture.IsEmpty())
+        if(CheckBudget || (!S.DistanceCapture.IsEmpty() && !S.Flight))
         {
             Memory=FPlatformMemory::GetStats();
             RHIGetMemoryStats(Video);
@@ -1290,13 +1396,19 @@ void UTerrainStream::Tick(float DeltaSeconds)
         if(S.Radius!=Requested)
             UE_LOG(LogTemp,Display,TEXT("Terrain radius %d -> %d, %d tiles resident"),S.Radius,Requested,S.Tiles.Num());
         S.Radius=Requested;
+        S.Detail=S.Native->Horizon && S.Native->Prefabs ?
+            FMath::Min(Requested,FMath::Clamp(DetailRadius.GetValueOnGameThread(),8,SdfMaxGenerationRadius)) : Requested;
         S.Target=(2*S.Radius+1)*(2*S.Radius+1);
         if(!S.DistanceLimit.IsEmpty())
             DistanceText=FString::Printf(TEXT("%s low   /   Radius reduced to %d   /   %d of %d tiles"),*S.DistanceLimit,S.Radius,S.Tiles.Num(),S.Target);
         else if(S.Radius>1 && S.Tiles.Num()!=S.Target)
             DistanceText=FString::Printf(TEXT("Radius %d   /   %d of %d tiles"),S.Radius,S.Tiles.Num(),S.Target);
         else DistanceText.Reset();
-        if (!S.DistanceCapture.IsEmpty())
+        if(S.Flight)
+        {
+            if(S.Flight->Tick(S,PC,Now,Ready(),Committed)) return;
+        }
+        else if (!S.DistanceCapture.IsEmpty())
         {
             const double FrameMs=S.DistancePrevious ? (Now-S.DistancePrevious)*1000. : 0.;
             S.DistancePrevious=Now;
@@ -1422,8 +1534,9 @@ void UTerrainStream::Tick(float DeltaSeconds)
             {
                 FVector P; FRotator R; FHitResult Hit;
                 PC->GetPlayerViewPoint(P,R);
-                if(World->LineTraceSingleByChannel(Hit,P,P+R.Vector()*50000.,ECC_Visibility))
-                    L.Goal=FMath::Max(30.f,Hit.Distance);
+                const bool Blocked=World->LineTraceSingleByChannel(Hit,P,P+R.Vector()*50000.,ECC_Visibility);
+                const float Distance=S.FocusDistance(P,R.Vector(),Blocked ? Hit.Distance : 50000.f);
+                if(Blocked || Distance<50000.f) L.Goal=FMath::Max(30.f,Distance);
             }
             if(Press(EKeys::Enter)) FScreenshotRequest::RequestScreenshot(false);
         }
@@ -1501,16 +1614,17 @@ void UTerrainStream::Tick(float DeltaSeconds)
     const int Minutes=int(S.Lighting.Hour*60);
     ClockText=FString::Printf(TEXT("%02d:%02d%s"),Minutes/60,Minutes%60,S.Lighting.Paused?TEXT("  ||"):TEXT(""));
     const FIntPoint Center(FMath::FloorToInt(Eye.X/6400.), FMath::FloorToInt(Eye.Y/6400.));
-    const bool Moved=S.Lighting.AtlasTile!=Center;
+    const FIntPoint PreviousCenter=S.Lighting.AtlasTile;
+    const bool Moved=PreviousCenter!=Center;
     if(Moved)
     {
         S.Lighting.AtlasTile=Center;
         S.Lighting.AtlasMoved=true;
         S.Lighting.Refresh=true;
     }
-    auto TileMaterial=[&](FIntPoint Key)->UMaterialInterface*
+    auto TileMaterial=[&](FIntPoint Key,bool HasBrick)->UMaterialInterface*
     {
-        if(!S.Lighting.Atlas || (FMath::Abs(Key.X-Center.X)<=1 && FMath::Abs(Key.Y-Center.Y)<=1)) return Material.Get();
+        if(!S.Lighting.Atlas || (HasBrick && FMath::Abs(Key.X-Center.X)<=1 && FMath::Abs(Key.Y-Center.Y)<=1)) return Material.Get();
         if(!DistantMaterial)
         {
             auto* Source=CastChecked<UMaterialInstanceDynamic>(Material.Get());
@@ -1520,6 +1634,28 @@ void UTerrainStream::Tick(float DeltaSeconds)
             S.Lighting.Distant=DistantMaterial.Get();
         }
         return DistantMaterial.Get();
+    };
+    // Capture immutable triangles only. An edit, reversal or teleport can
+    // replace the live component before the worker finishes.
+    auto PrefetchLight=[&](FIntPoint Key,const FChunkGroup& Group)
+    {
+        if(Group.Coarse || !S.Lighting.Atlas || !InLightWindow(Key,Center) || S.LightJobs.Contains(Key)) return;
+        TSharedPtr<FStreamState::FLightTile> Job;
+        for(int N=0;N<16;++N)
+        {
+            const auto* Mesh=Group.Mesh[N];
+            if(!Mesh || Mesh->Data->Light) continue;
+            if(!Job) Job=MakeShared<FStreamState::FLightTile>();
+            Job->Data[N]=Mesh->Data;
+        }
+        if(Job) S.LightJobs.Add(Key,Async(EAsyncExecution::ThreadPool,[Job]
+        {
+            ParallelFor(16,[&](int N)
+            {
+                if(Job->Data[N]) Job->Bricks[N]=BuildLightBrick(*Job->Data[N],N);
+            });
+            return Job;
+        }));
     };
     auto Wanted = [Center,Radius=S.Radius](FIntPoint Key)
     {
@@ -1535,31 +1671,93 @@ void UTerrainStream::Tick(float DeltaSeconds)
         Mesh->DestroyComponent();
         Mesh->Data.Reset();
     };
-    for (auto It = State->Tiles.CreateIterator(); It; ++It)
+    // Ordinary motion can retire the far edge incrementally. Keep each
+    // remaining tile intact (including collision) so a reversal can reuse it.
+    // Drain before taking an edit snapshot, shrinking or teleporting.
+    const bool Spread=S.DistanceControl && S.Radius>=2 && S.Radius==PreviousRadius &&
+        S.Tiles.Contains(Center) && !S.EditStart && !S.Editing.IsValid() && S.Commands.IsEmpty();
+    const bool Shift=S.DistanceControl && S.Frontier.Move(Center,S.Radius,S.Detail);
+    const bool Scan=Shift || S.Retiring || !S.DistanceControl;
+    S.Retiring=false;
+    int Removed=0;
+    if(Scan) for (auto It = State->Tiles.CreateIterator(); It; ++It)
     {
         if (Wanted(It.Key()))
         {
+            if(Shift)
+            {
+                S.Frontier.Refresh(It.Key(),It.Value());
+                S.SchedulePhysics(It.Key(),It.Value(),Center);
+            }
             if(Moved && S.Lighting.Atlas)
             {
-                auto* Surface=TileMaterial(It.Key());
-                for(auto* Mesh:It.Value().Mesh) if(Mesh && Mesh->GetMaterial(0)!=Surface)
-                    Mesh->SetMaterial(0,Surface);
+                const bool Keep=InLightWindow(It.Key(),Center);
+                if(!Keep && !InLightWindow(It.Key(),PreviousCenter)) continue;
+                for(int N=0;N<16;++N) if(auto* Mesh=It.Value().Mesh[N])
+                {
+                    if(!Keep && Mesh->Data->Light)
+                    {
+                        S.Lighting.Field.change({It.Key().X*4+N%4,It.Key().Y*4+N/4},nullptr);
+                        Mesh->Data->Light.Reset();
+                    }
+                    auto* Surface=TileMaterial(It.Key(),Mesh->Data->Light.IsValid());
+                    if(Mesh->GetMaterial(0)!=Surface) Mesh->SetMaterial(0,Surface);
+                }
+                if(Keep) PrefetchLight(It.Key(),It.Value());
             }
             continue;
         }
+        if(Spread && Removed>=(It.Value().Coarse?2:1) && FMath::Abs(It.Key().X-Center.X)<=S.Radius+1 &&
+           FMath::Abs(It.Key().Y-Center.Y)<=S.Radius+1)
+        {
+            S.Retiring=true;
+            continue;
+        }
+        TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_EvictTile);
+        if(It.Value().Coarse) --S.CoarseTiles;
+        S.Promotions.Remove(It.Key());
+        S.Releases.Remove(It.Key());
+        ++Removed;
         if(S.Audit) { ++S.Audit->Evicted; S.Audit->Event(TEXT("evict"),It.Key(),S); }
         for(int N=0;N<16;N++) if(auto* Mesh=It.Value().Mesh[N])
         {
+            S.Lighting.LoadedChunks.Remove({It.Key().X*4+N%4,It.Key().Y*4+N/4});
             if(Mesh->Data->Light) S.Lighting.Field.change({It.Key().X*4+N%4,It.Key().Y*4+N/4},nullptr);
             S.Changed(It.Key(),N);
             Retire(Mesh);
         }
         S.Lighting.Refresh=true;
         S.Forest.Remove(It.Key());
+        if(It.Value().Owner && !S.Staged.Contains(It.Key())) It.Value().Owner->Destroy();
         It.RemoveCurrent();
     }
     S.RefreshWater();
+    // Spread the new outer row over multiple frames. A teleport uses the
+    // outdoor material until the corresponding page is ready for upload.
+    for(auto It=S.LightJobs.CreateIterator();It;++It)
+    {
+        if(!It.Value().IsReady()) continue;
+        const FIntPoint Key=It.Key();
+        auto Built=It.Value().Get();
+        It.RemoveCurrent();
+        auto* Group=S.Tiles.Find(Key);
+        if(!Group || !InLightWindow(Key,Center)) continue;
+        for(int N=0;N<16;++N)
+        {
+            auto* Mesh=Group->Mesh[N];
+            if(!Mesh || !Built->Bricks[N] || Mesh->Data!=Built->Data[N] || Mesh->Data->Light) continue;
+            Mesh->Data->Light=MoveTemp(Built->Bricks[N]);
+            S.Lighting.Field.change({Key.X*4+N%4,Key.Y*4+N/4},Mesh->Data->Light.Get());
+            auto* Surface=TileMaterial(Key,true);
+            if(Mesh->GetMaterial(0)!=Surface) Mesh->SetMaterial(0,Surface);
+            S.Lighting.Refresh=true;
+        }
+        PrefetchLight(Key,*Group);
+        break;
+    }
     if(S.Lighting.Refresh) S.Lighting.Flush(Root);
+    S.PeakBricks=FMath::Max(S.PeakBricks,int(S.Lighting.Field.live.size()));
+    if(!S.PumpPhysics(Center)) { Status=TEXT("Collision failed"); S.Failed=true; return; }
     FCompletedTiles Completed;
     if (S.Editing.IsValid())
     {
@@ -1640,7 +1838,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
             ++S.Audit->Stale;
             S.Audit->Event(S.EditStart?TEXT("drop_edit"):TEXT("drop_stream"),Tile->Key,S);
         }
-        if (Wanted(Tile->Key))
+        if (Wanted(Tile->Key) && !(Tile->Coarse && !S.Frontier.Distant(Tile->Key)))
         {
             const double Start = FPlatformTime::Seconds();
             TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_StageTile);
@@ -1664,12 +1862,13 @@ void UTerrainStream::Tick(float DeltaSeconds)
                     int(S.Prefetched),(S.Dispatched-S.Start)*1000.,Tile->DeviceMs,Tile->CatalogMs,
                     (Tile->Finished-Tile->Started)*1000.,Tile->Converted,(Tile->Finished-S.Start)*1000.,(Start-S.Start)*1000.,Workers);
             }
-            auto CreateMesh = [&](int N)
+            auto CreateMesh = [&](int N,AActor* Owner)
             {
-                auto* Mesh = NewObject<USdfTileComponent>(Root);
+                auto* Mesh = NewObject<USdfTileComponent>(Owner);
                 Mesh->Data = MoveTemp(Tile->Mesh[N]);
                 Mesh->SetMobility(EComponentMobility::Movable);
-                Root->AddInstanceComponent(Mesh);
+                Owner->AddInstanceComponent(Mesh);
+                Mesh->SetCanEverAffectNavigation(false);
                 Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 Mesh->SetWorldLocation(FVector(Tile->Key.X*6400., Tile->Key.Y*6400., 0));
                 if(!Interactive) Mesh->SetMaterial(0,Material);
@@ -1678,7 +1877,17 @@ void UTerrainStream::Tick(float DeltaSeconds)
             if (Interactive)
             {
                 auto& Group=S.Staged.FindOrAdd(Tile->Key);
+                if(!Group.Owner)
+                {
+                    // Bound component list scans during physics registration
+                    // and teardown to a single 4x4 terrain tile.
+                    const auto* Live=S.Tiles.Find(Tile->Key);
+                    Group.Owner=Live ? Live->Owner : World->SpawnActor<AActor>();
+                }
                 Group.Visible=Tile->Visible;
+                Group.Coarse=Tile->Coarse;
+                Group.Pinned=Tile->Pinned || S.EditStart!=0;
+                S.SourceColumns=Tile->Metrics.Resident;
                 Group.Trees=MoveTemp(Tile->Trees);
                 S.MeshMs+=Tile->Metrics.MeshMs;
                 S.AdaptiveMs+=Tile->Metrics.AdaptiveMs;
@@ -1690,18 +1899,19 @@ void UTerrainStream::Tick(float DeltaSeconds)
                     if (Tile->Mesh[N])
                     {
                         ++S.Chunks;
-                        Group.Mesh[N]=CreateMesh(N);
+                        Group.Mesh[N]=CreateMesh(N,Group.Owner);
                         const auto& D=*Group.Mesh[N]->Data;
-                        S.RenderVerts+=D.Vertices.PositionVertexBuffer.GetNumVertices();
+                        S.RenderVerts+=D.VertexCount;
                         S.CollisionVerts+=D.Points.Num();
                         S.Faces+=D.Faces.Num()/3;
-                        Group.Mesh[N]->BeginCook(MoveTemp(Tile->Cooks[N]));
+                        if(!Group.Coarse && (!S.LocalPhysics() || InSimulationWindow(Tile->Key,Center)))
+                            Group.Mesh[N]->BeginCook(MoveTemp(Tile->Cooks[N]));
                     }
                 S.FrameCookSubmit+=(FPlatformTime::Seconds()-SubmitStarted)*1000.;
             }
             else
             {
-                auto* Mesh=CreateMesh(0);
+                auto* Mesh=CreateMesh(0,Root);
                 Mesh->RegisterComponent();
                 State->Tiles.Add(Tile->Key).Mesh[0]=Mesh;
                 if (++Committed == 1) FirstTileMs = (FPlatformTime::Seconds()-State->Start)*1000.;
@@ -1775,7 +1985,9 @@ void UTerrainStream::Tick(float DeltaSeconds)
             for (auto* Mesh : Pair.Value.Mesh)
             {
                 if (!Mesh) continue;
-                const bool ReadyForPhysics=Mesh->PollCook();
+                if(!Pair.Value.Coarse && !Mesh->Body && (!S.LocalPhysics() || InSimulationWindow(Pair.Key,Center)))
+                    Mesh->BeginCook(USdfTileComponent::PrepareCook(Mesh->Data));
+                const bool ReadyForPhysics=!Mesh->Body || Mesh->PollCook();
                 if(Mesh->WorkerMs>0)
                 {
                     ++WorkerCooks;
@@ -1788,6 +2000,14 @@ void UTerrainStream::Tick(float DeltaSeconds)
             if (!ReadyToSwap && S.EditStart) return;
             if (ReadyToSwap) Finished.Add(Pair.Key);
         }
+        // Bound streaming bursts, never split the revisions of one edit.
+        if(S.DistanceControl && !S.EditStart && Finished.Num()>1)
+        {
+            if(Finished.Contains(Center)) Finished[0]=Center;
+            if(!S.Staged.FindChecked(Finished[0]).Coarse || !S.Staged.FindChecked(Finished[1]).Coarse)
+                Finished.SetNum(1);
+            else if(Finished.Num()>2) Finished.SetNum(2);
+        }
         TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_Publish);
         const double SwapStarted=FPlatformTime::Seconds();
         for (auto& Pair : S.Staged)
@@ -1795,29 +2015,76 @@ void UTerrainStream::Tick(float DeltaSeconds)
             if (!Finished.Contains(Pair.Key)) continue;
             // A teleport can unload this tile between two partition jobs.
             // A partial edit must never masquerade as a fully streamed tile.
-            if (!Wanted(Pair.Key) || (S.EditStart && !S.Tiles.Contains(Pair.Key)))
+            if (!Wanted(Pair.Key) || (S.EditStart && !S.Tiles.Contains(Pair.Key)) ||
+                (Pair.Value.Coarse && !S.Frontier.Distant(Pair.Key)))
             {
                 for (auto* Mesh : Pair.Value.Mesh) if (Mesh) Retire(Mesh);
+                if(!S.Tiles.Contains(Pair.Key)) Pair.Value.Owner->Destroy();
                 continue;
             }
             auto& Live=S.Tiles.FindOrAdd(Pair.Key);
+            const bool Replacing=Live.Owner!=nullptr;
+            if(Live.Coarse!=Pair.Value.Coarse)
+            {
+                S.CoarseTiles+=Pair.Value.Coarse ? 1 : -1;
+                if(Replacing)
+                {
+                    if(Pair.Value.Coarse) ++S.Downgrades;
+                    else ++S.Upgrades;
+                }
+            }
+            Live.Coarse=Pair.Value.Coarse;
+            Live.Pinned=Pair.Value.Pinned;
+            Live.Owner=Pair.Value.Owner;
+            // A full-to-distant swap replaces all sixteen proxies in this
+            // tick. Never mix the combined draw with stale partitions.
+            if(Live.Coarse) for(int N=1;N<16;++N) if(Live.Mesh[N])
+            {
+                S.Lighting.LoadedChunks.Remove({Pair.Key.X*4+N%4,Pair.Key.Y*4+N/4});
+                Retire(Live.Mesh[N]);
+                Live.Mesh[N]=nullptr;
+            }
             for (int N=0; N<16; ++N)
             {
                 auto* Mesh=Pair.Value.Mesh[N];
                 if (!Mesh) continue;
-                if (Live.Mesh[N]) Retire(Live.Mesh[N]);
-                Mesh->SetMaterial(0,TileMaterial(Pair.Key));
-                Mesh->RegisterComponent();
+                const FIntPoint Chunk(Pair.Key.X*4+N%4,Pair.Key.Y*4+N/4);
+                S.Lighting.LoadedChunks.Add(Chunk);
+                if(!InLightWindow(Pair.Key,Center)) Mesh->Data->Light.Reset();
+                if (Live.Mesh[N])
+                {
+                    if(Live.Mesh[N]->Data->Light && !Mesh->Data->Light)
+                        S.Lighting.Field.change({Chunk.X,Chunk.Y},nullptr);
+                    Retire(Live.Mesh[N]);
+                }
+                Mesh->SetMaterial(0,TileMaterial(Pair.Key,Mesh->Data->Light.IsValid()));
+                {
+                    TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_RegisterChunk);
+                    Mesh->RegisterComponent();
+                }
                 Live.Mesh[N]=Mesh;
                 S.Changed(Pair.Key,N);
                 if(Mesh->Data->Light)
                 {
                     S.Lighting.Field.change({Pair.Key.X*4+N%4,Pair.Key.Y*4+N/4},Mesh->Data->Light.Get());
-                    if(!S.EditStart) S.Lighting.Refresh=true;
                 }
             }
+            Live.Simulated=true;
+            for(auto* Part:Live.Mesh) if(Part && !Part->Cooked) Live.Simulated=false;
+            if(S.DistanceControl)
+            {
+                S.Frontier.Refresh(Pair.Key,Live);
+                S.SchedulePhysics(Pair.Key,Live,Center);
+            }
+            if(!S.EditStart && (InLightWindow(Pair.Key,Center) || !S.Lighting.Lamps.IsEmpty()))
+                S.Lighting.Refresh=true;
+            PrefetchLight(Pair.Key,Live);
             S.Visible+=Pair.Value.Visible;
-            if (S.Native->Prefabs) S.Forest.Update(Root,PrefabMaterial ? PrefabMaterial.Get() : Material.Get(),Pair.Key,Pair.Value.Trees);
+            if (S.Native->Prefabs)
+            {
+                TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_UpdateTrees);
+                S.Forest.Update(Root,PrefabMaterial ? PrefabMaterial.Get() : Material.Get(),Pair.Key,Pair.Value.Trees,Live.Coarse);
+            }
             if (++Committed==1)
             {
                 S.PendingAtPublish=S.PendingPSOs();
@@ -1859,12 +2126,12 @@ void UTerrainStream::Tick(float DeltaSeconds)
         for (const auto& Pair:S.Staged)
             if (!Finished.Contains(Pair.Key))
                 for (auto* M:Pair.Value.Mesh) S.Chunks+=M!=nullptr;
-        if (S.Tiles.Num()==S.Target && !S.Arrival && (!S.Replay || S.Radius==1))
+        if (!S.Retiring && S.Tiles.Num()==S.Target && !S.Arrival && (!S.Replay || S.Radius==1))
         {
             S.Arrival=(FPlatformTime::Seconds()-S.Start)*1000.;
             S.TreeCount=S.Forest.Sites.Num();
             S.InitialDamage=S.Forest.DamagedCount();
-            UE_LOG(LogTemp,Display,TEXT("Forest ready %d trees, %d variants, %.2f ms"),S.TreeCount,S.Forest.Batches.Num(),S.Arrival);
+            UE_LOG(LogTemp,Display,TEXT("Forest ready %d trees, %d batches, %.2f ms"),S.TreeCount,S.Forest.Batches.Num(),S.Arrival);
         }
         // New tiles can mesh while earlier, independent tiles cook. Edits
         // continue to publish atomically and cannot race a partial stream.
@@ -2246,12 +2513,15 @@ void UTerrainStream::Tick(float DeltaSeconds)
     // Only touch the native cache after the serialized producer has drained.
     if(S.DistanceControl && S.Native->Session && S.Native->SetWindow)
         S.Native->SetWindow(S.Native->Session,Center.X,Center.Y,S.Radius);
-    if (S.Staged.IsEmpty() && !S.Commands.IsEmpty() && S.Tiles.Contains(Center))
+    if (S.Staged.IsEmpty() && !S.Commands.IsEmpty() && S.Tiles.Contains(Center) && S.Promotions.IsEmpty()
+        && !S.Frontier.NearPending())
     {
         SdfCommand Cmd=S.Commands[0];
         S.Commands.RemoveAt(0);
         TArray<FIntPoint> Keys;
         S.Tiles.GetKeys(Keys);
+        TSet<FIntPoint> Coarse;
+        if(S.CoarseTiles) for(const auto& Pair:S.Tiles) if(Pair.Value.Coarse) Coarse.Add(Pair.Key);
         Cmd.Hour=S.Lighting.Hour;
         Cmd.Paused=S.Lighting.Paused;
         S.PreviewPending=Cmd.Action==A::PreviewCut ? 1 : Cmd.Action==A::PreviewAdd ? 2 : 0;
@@ -2259,9 +2529,9 @@ void UTerrainStream::Tick(float DeltaSeconds)
         S.Action=Cmd.Action;
         TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_EditDispatch);
         S.EditStart=S.PreviewPending ? 0 : FPlatformTime::Seconds();
-        S.Editing=Async(EAsyncExecution::ThreadPool,[Native=S.Native,Cmd,File=S.Save,Eye,Pipeline=S.Pipeline,Keys=MoveTemp(Keys)]
+        S.Editing=Async(EAsyncExecution::ThreadPool,[Native=S.Native,Cmd,File=S.Save,Eye,Pipeline=S.Pipeline,Keys=MoveTemp(Keys),Coarse=MoveTemp(Coarse)]
         {
-            return RunEdit(Native,Cmd,File,Eye,Pipeline,Keys);
+            return RunEdit(Native,Cmd,File,Eye,Pipeline,Keys,Coarse);
         });
         if(S.Audit)
         {
@@ -2275,7 +2545,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
         }
         return;
     }
-    if (Ready()) return;
+    if (Ready() || (S.DistanceControl && S.Tiles.Contains(Center) && S.Staged.Num()>=3)) return;
     // Prioritize only missing work. Never cull a requested tile or move the
     // collision-critical center behind a visible neighbor. Use the rendered
     // view, including its aspect constraint, instead of assuming a fixed FOV.
@@ -2297,30 +2567,41 @@ void UTerrainStream::Tick(float DeltaSeconds)
     };
     double Best=DBL_MAX,Second=DBL_MAX;
     FIntPoint Next=Center,Other=Center;
-    for (int Y=-S.Radius; Y<=S.Radius; ++Y)
-        for (int X=-S.Radius; X<=S.Radius; ++X)
+    auto Consider=[&](FIntPoint Key)
+    {
+        const uint16 Mask=S.Mask(Key);
+        if (!Mask || (!S.DistanceControl && S.Tiles.Contains(Key)) || S.Staged.Contains(Key)) return;
+        // At an exact corner four centers tie. Prioritize the tile
+        // containing the pawn, which gates collision and queued edits.
+        double Distance = Key==Center ? 0. :
+            FVector::DistSquared2D(Eye, FVector((Key.X+.5)*6400.,(Key.Y+.5)*6400.,0));
+        const double WindowScore=FMath::Square((2.*S.Radius+2.)*6400.);
+        if(ViewOrder && Key!=Center && !InView(Key,Mask)) Distance+=WindowScore;
+        // Complete inner squares first so a memory reduction keeps a
+        // playable area and doesn't require another burst of generation.
+        if(S.DistanceControl && S.Radius>1)
+            Distance+=2.*WindowScore*FHorizonQueue::Range(Key-Center);
+        if(Distance<Best)
         {
-            FIntPoint Key = Center + FIntPoint(X,Y);
-            const uint16 Mask=S.Mask(Key);
-            if (!Mask || State->Tiles.Contains(Key) || S.Staged.Contains(Key)) continue;
-            // At an exact corner four centers tie. Prioritize the tile
-            // containing the pawn, which gates collision and queued edits.
-            double Distance = Key==Center ? 0. :
-                FVector::DistSquared2D(Eye, FVector((Key.X+.5)*6400.,(Key.Y+.5)*6400.,0));
-            const double WindowScore=FMath::Square((2.*S.Radius+2.)*6400.);
-            if(ViewOrder && Key!=Center && !InView(Key,Mask)) Distance+=WindowScore;
-            // Complete inner squares first so a memory reduction keeps a
-            // playable area and doesn't require another burst of generation.
-            if(S.DistanceControl && S.Radius>1)
-                Distance+=2.*WindowScore*FMath::Max(FMath::Abs(X),FMath::Abs(Y));
-            if(Distance<Best)
-            {
-                Second=Best; Other=Next;
-                Best=Distance; Next=Key;
-            }
-            else if(Distance<Second) { Second=Distance; Other=Key; }
+            Second=Best; Other=Next;
+            Best=Distance; Next=Key;
         }
+        else if(Distance<Second) { Second=Distance; Other=Key; }
+    };
+    if(S.DistanceControl)
+    {
+        for(int Ring=0;Ring<=S.Radius && Second==DBL_MAX;++Ring)
+            for(auto Key:S.Frontier.Rings[Ring]) Consider(Key);
+    }
+    else for(int Y=-S.Radius;Y<=S.Radius;++Y) for(int X=-S.Radius;X<=S.Radius;++X)
+        Consider(Center+FIntPoint(X,Y));
     if (Best==DBL_MAX) return;
+    const auto StreamTile=[Native=S.Native,Center,Local=S.LocalPhysics(),Detail=S.DistanceControl ? S.Detail : SdfMaxGenerationRadius]
+        (FIntPoint Key,uint16 Mask,uint32 Held=0)
+    {
+        return MakeTile(Native,Key,Mask,true,nullptr,Held,Local,InLightWindow(Key,Center),
+            !Local || InSimulationWindow(Key,Center),FHorizonQueue::Range(Key-Center)>Detail);
+    };
     if(S.Audit) S.Audit->Dispatch(Next,Center,S);
     State->Dispatched = FPlatformTime::Seconds();
     // Keep the center (which gates input) on its own, and dispatch only
@@ -2332,11 +2613,11 @@ void UTerrainStream::Tick(float DeltaSeconds)
         auto First=MakeShared<TPromise<TSharedPtr<FTile>>>();
         S.Pending=First->GetFuture();
         S.Neighbor=Async(EAsyncExecution::ThreadPool,
-            [Native=S.Native,Next,Other,First,NextMask=S.Mask(Next),OtherMask=S.Mask(Other)]
+            [StreamTile,Next,Other,First,NextMask=S.Mask(Next),OtherMask=S.Mask(Other)]
             {
                 // Serialized access to the native session. Each tile owns
                 // its converted mesh, tree descriptors and transfer slot.
-                auto Tile=MakeTile(Native,Next,NextMask);
+                auto Tile=StreamTile(Next,NextMask);
                 // The game thread can change the first slot's submitted
                 // flag once the promise fires. Never probe that slot from
                 // this worker, even if CUDA has signalled completion.
@@ -2344,8 +2625,11 @@ void UTerrainStream::Tick(float DeltaSeconds)
                 const bool Failed=!Tile->Error.IsEmpty();
                 First->SetValue(Tile);
                 if(Failed) return Tile;
-                return MakeTile(Native,Other,OtherMask,true,nullptr,Held);
+                return StreamTile(Other,OtherMask,Held);
             });
     }
-    else S.Pending=Async(EAsyncExecution::ThreadPool, [Native=S.Native,Next,Mask=S.Mask(Next)] { return MakeTile(Native,Next,Mask); });
+    else S.Pending=Async(EAsyncExecution::ThreadPool, [StreamTile,Next,Mask=S.Mask(Next)]
+    {
+        return StreamTile(Next,Mask);
+    });
 }

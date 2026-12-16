@@ -31,6 +31,8 @@ struct FForestScene
 {
     struct FPlaced
     {
+        int32 TileCount=0;
+        bool Distant=false;
         uint64 Damage;
         UInstancedStaticMeshComponent* Batch=nullptr;
         FPrimitiveInstanceId Id;
@@ -39,7 +41,7 @@ struct FForestScene
     TMap<int,UInstancedStaticMeshComponent*> Batches;
     TMap<FIntPoint,FPlaced> Sites;
     TMap<FIntPoint,TSet<FIntPoint>> Tiles;
-    void Update(AActor* Root,UMaterialInterface* Material,FIntPoint Tile,const TArray<FTreeSite>& Trees);
+    void Update(AActor* Root,UMaterialInterface* Material,FIntPoint Tile,const TArray<FTreeSite>& Trees,bool Distant=false);
     void Remove(FIntPoint Tile);
     int DamagedCount() const;
     uint64 LightFieldId(FIntPoint Key) const;

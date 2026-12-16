@@ -1,12 +1,12 @@
 param([ValidateSet('Development','Shipping')][string]$Configuration='Development', [ValidateRange(0,1000)][int]$MaxFPS=0,
       [switch]$Software,[switch]$Raster,[switch]$Benchmark, [switch]$Empty,[switch]$NoPrefetch,[switch]$NoEarlyFonts,
-      [ValidateRange(0,16)][int]$Radius=1)
+      [ValidateRange(0,20)][int]$Radius=1,[ValidateRange(8,20)][int]$DetailRadius=8)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 $exe="$root/Saved/Packages/$Configuration/Windows/SdfCraft.exe"
 if (!(Test-Path $exe)) { throw "Package $Configuration first" }
 $flags='-d3d12 -windowed -ResX=960 -ResY=540 -NoVSync -nosplash'
-$flags+=" -SdfRadius=$Radius"
+$flags+=" -SdfRadius=$Radius -SdfDetailRadius=$DetailRadius"
 if ($Raster -and $Software) { throw 'Select one lighting mode' }
 if ($Software) { $flags += " -SdfSoftware" }
 if ($Raster) { $flags += " -SdfRaster" }

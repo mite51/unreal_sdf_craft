@@ -104,7 +104,7 @@ TSharedPtr<FSdfCook> USdfTileComponent::PrepareCook(const TSharedPtr<FSdfRenderD
 void USdfTileComponent::BeginCook(TSharedPtr<FSdfCook> Job)
 {
     SetCanEverAffectNavigation(false);
-    SetCollisionProfileName(TEXT("BlockAll"));
+    if (!IsRegistered()) SetCollisionProfileName(TEXT("BlockAll"));
     Body = NewObject<UBodySetup>(this);
     Body->BodySetupGuid = FGuid::NewGuid();
     Body->bGenerateMirroredCollision = false;
@@ -114,7 +114,43 @@ void USdfTileComponent::BeginCook(TSharedPtr<FSdfCook> Job)
         PendingCook=MoveTemp(Job);
     CookStarted=PendingCook ? PendingCook->Started : FPlatformTime::Seconds();
     if (!PendingCook || FParse::Param(FCommandLine::Get(),TEXT("SdfCheckCook")))
+        CookStandard();
+}
+
+void USdfTileComponent::CookStandard()
+{
+    // A live component can disappear on the very next frame. Only staged
+    // components can safely bind an asynchronous UObject callback.
+    if (!IsRegistered())
         Body->CreatePhysicsMeshesAsync(FOnAsyncPhysicsCookFinished::CreateUObject(this,&USdfTileComponent::CookDone));
+    else
+    {
+        Body->CreatePhysicsMeshes();
+        CookDone(Body->bCreatedPhysicsMeshes && (Data->Faces.IsEmpty() || !Body->TriMeshGeometries.IsEmpty()));
+    }
+}
+
+bool USdfTileComponent::PromoteCollision()
+{
+    if (Body) return Cooked;
+    if (!PendingCook) PendingCook=PrepareCook(Data);
+    if (PendingCook && !PendingCook->Future.IsReady()) return false;
+    BeginCook(MoveTemp(PendingCook));
+    if (!PollCook() && !Cooked) return false;
+    if (Failed) return false;
+    SetCollisionProfileName(TEXT("BlockAll"));
+    return true;
+}
+
+void USdfTileComponent::ReleaseCollision()
+{
+    PendingCook.Reset();
+    if (!Body) return;
+    SetCollisionProfileName(TEXT("NoCollision"));
+    if (IsPhysicsStateCreated()) DestroyPhysicsState();
+    Body=nullptr;
+    Cooked=false;
+    CookStarted=CookFinished=WorkerMs=0;
 }
 
 bool USdfTileComponent::PollCook()
@@ -134,10 +170,10 @@ bool USdfTileComponent::PollCook()
     }
     if (!Result.Shape)
     {
-        Body->CreatePhysicsMeshesAsync(FOnAsyncPhysicsCookFinished::CreateUObject(this,&USdfTileComponent::CookDone));
-        return false;
+        CookStandard();
+        return Cooked;
     }
-    // Install only on the game thread before registration. Like UE's
+    // Install only on the game thread before enabling collision. Like UE's
     // cooker, keep the implicit shape disabled until physics attaches it.
     Result.Shape->SetDoCollide(false);
     Body->TriMeshGeometries.Add(MoveTemp(Result.Shape));

@@ -34,7 +34,7 @@ class FSdfTileProxy final : public FPrimitiveSceneProxy
     const bool StaticDraw=Data->Lumen.IsValid() || !FParse::Param(FCommandLine::Get(),TEXT("SdfDynamicTerrain"));
     bool Initialized = false;
 #if RHI_RAYTRACING
-    std::atomic<bool> Submitted{false};
+    std::atomic<bool> Submitted{false}, AwaitingResidency{false};
     const bool TraceEnabled=Data->Lumen.IsValid() && SdfHardwareLumen();
 #endif
 
@@ -89,10 +89,10 @@ public:
         auto& Element=Batch.Elements[0];
         Element.IndexBuffer=DrawIndices();
         Element.VertexFactoryUserData=Factory.GetUniformBuffer();
-        Element.FirstIndex=0;
+        Element.FirstIndex=Data->Gpu ? Data->Gpu->FirstIndex : 0;
         Element.MinVertexIndex=0;
-        Element.MaxVertexIndex=Data->Vertices.PositionVertexBuffer.GetNumVertices()-1;
-        Element.NumPrimitives=Data->Indices.Indices.Num()/3;
+        Element.MaxVertexIndex=Data->VertexCount-1;
+        Element.NumPrimitives=Data->IndexCount/3;
     }
 
 #if RHI_RAYTRACING
@@ -101,8 +101,24 @@ public:
 
     void GetDynamicRayTracingInstances(FRayTracingInstanceCollector& Collector) override
     {
-        if(!TraceEnabled || !Data->TraceGeometry || !Data->TraceGeometry->IsValid()) return;
-        if(!Collector.GetVisibilityMap()) return;
+        if(!TraceEnabled || !Data->TraceGeometry || !Collector.GetVisibilityMap()) return;
+        const auto& Geometry=*Data->TraceGeometry;
+        // A valid initializer can outlive an evicted BLAS. Reference it even
+        // while skipping the draw so UE can make it resident on a later frame.
+        if(Geometry.IsEvicted() || Geometry.HasPendingBuildRequest())
+        {
+            const auto Handle=Geometry.GetGeometryHandle();
+            if(!Handle.IsNull()) Collector.AddReferencedGeometry(Handle);
+            if(Geometry.IsEvicted())
+            {
+                if(!AwaitingResidency.exchange(true)) ++SdfEvictedMeshes;
+            }
+            else ++SdfPendingBuilds;
+            return;
+        }
+        if(!Geometry.IsValid()) return;
+        if(AwaitingResidency.load(std::memory_order_relaxed) && AwaitingResidency.exchange(false))
+            ++SdfResumedMeshes;
         if(!Submitted.load(std::memory_order_relaxed) && !Submitted.exchange(true))
             ++SdfSubmittedMeshes;
         FRayTracingInstance Instance;
@@ -147,15 +163,18 @@ public:
                 Init.DebugName=FName(TEXT("SdfTile"));
                 Init.IndexBuffer=DrawIndices()->IndexBufferRHI;
                 Init.IndexBufferStride=Init.IndexBuffer->GetStride();
-                Init.TotalPrimitiveCount=Data->Indices.Indices.Num()/3;
+                if(Data->Gpu) Init.IndexBufferOffset=Data->Gpu->FirstIndex*Init.IndexBufferStride;
+                Init.TotalPrimitiveCount=Data->IndexCount/3;
                 Init.GeometryType=RTGT_Triangles;
                 Init.bFastBuild=true;
                 Init.bAllowUpdate=false;
                 auto& Segment=Init.Segments.AddDefaulted_GetRef();
                 Segment.VertexBuffer=Data->Gpu ? Data->Gpu->Buffers[0] : V.PositionVertexBuffer.VertexBufferRHI;
-                Segment.MaxVertices=V.PositionVertexBuffer.GetNumVertices();
+                if(Data->Gpu) Segment.VertexBufferOffset=Data->Gpu->FirstVertex*Segment.VertexBufferStride;
+                Segment.MaxVertices=Data->VertexCount;
                 Segment.NumPrimitives=Init.TotalPrimitiveCount;
                 Data->TraceGeometry=MakeUnique<FRayTracingGeometry>();
+                ++SdfLiveTraceGeometry;
                 Data->TraceGeometry->SetInitializer(Init);
                 Data->TraceGeometry->InitResource(Cmd);
             }
@@ -187,6 +206,7 @@ public:
             {
                 Data->TraceGeometry->ReleaseResource();
                 Data->TraceGeometry.Reset();
+                --SdfLiveTraceGeometry;
             }
 #endif
             if(Data->Gpu) Data->Gpu->Release();
@@ -209,7 +229,7 @@ public:
     uint32 GetMemoryFootprint() const override
     {
         return sizeof(*this) + GetAllocatedSize() + Data->Indices.Indices.GetAllocatedSize()
-            + Data->Vertices.PositionVertexBuffer.GetNumVertices() * (12 + 8 + 16 + 4);
+            + (Data->Gpu ? 0 : Data->VertexCount * (12 + 8 + 16 + 4));
     }
 
     FPrimitiveViewRelevance GetViewRelevance(const FSceneView* View) const override
@@ -255,10 +275,10 @@ public:
             Batch.DepthPriorityGroup = SDPG_World;
             auto& Element = Batch.Elements[0];
             Element.IndexBuffer = DrawIndices();
-            Element.FirstIndex = 0;
+            Element.FirstIndex = Data->Gpu ? Data->Gpu->FirstIndex : 0;
             Element.MinVertexIndex = 0;
-            Element.MaxVertexIndex = Data->Vertices.PositionVertexBuffer.GetNumVertices()-1;
-            Element.NumPrimitives = Data->Indices.Indices.Num()/3;
+            Element.MaxVertexIndex = Data->VertexCount-1;
+            Element.NumPrimitives = Data->IndexCount/3;
             auto& Uniforms = Collector.AllocateOneFrameResource<FDynamicPrimitiveUniformBuffer>();
             FPrimitiveUniformShaderParametersBuilder Builder;
             BuildUniformShaderParameters(Builder);
@@ -277,7 +297,7 @@ FBoxSphereBounds USdfTileComponent::CalcBounds(const FTransform& LocalToWorld) c
 
 FPrimitiveSceneProxy* USdfTileComponent::CreateSceneProxy()
 {
-    return Data && !Data->Indices.Indices.IsEmpty() && GetMaterial(0) ? new FSdfTileProxy(this) : nullptr;
+    return Data && Data->IndexCount && GetMaterial(0) ? new FSdfTileProxy(this) : nullptr;
 }
 
 bool USdfTileComponent::ContainsPhysicsTriMeshData(bool) const

@@ -6,6 +6,8 @@
 
 // Each terrain proxy records its first submission to the ray tracing scene.
 inline std::atomic<uint64> SdfSubmittedMeshes{0};
+inline std::atomic<int32> SdfLiveTraceGeometry{0};
+inline std::atomic<uint64> SdfEvictedMeshes{0}, SdfResumedMeshes{0}, SdfPendingBuilds{0};
 
 inline bool SdfHardwareLumen()
 {

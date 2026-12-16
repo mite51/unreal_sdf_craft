@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Directory)
+param([Parameter(Mandatory)][string]$Directory,[switch]$Flight)
 $ErrorActionPreference='Stop'
 $Directory=(Resolve-Path -LiteralPath $Directory).Path
 . "$PSScriptRoot/ReadReplayImage.ps1"
@@ -48,6 +48,13 @@ function Compare-ReplayRegion($Folder,$Before,$After,$Other=$Folder,$Region='Fra
         skyBefore=$d.SkyA;skyAfter=$d.SkyB;meanBefore=$d.LumaA;meanAfter=$d.LumaB;changed=$d.Changed;over32=$d.Over32;peak=$d.Peak32;x=$d.PeakX;y=$d.PeakY}
 }
 $rows=foreach($dir in Get-ChildItem $Directory -Directory){
+    if($Flight){
+        if($dir.Name -eq 'Cards300-1'){continue}
+        foreach($f in Get-ChildItem $dir.FullName -Filter 'Flight*.png'){
+            Compare-ReplayRegion $dir.Name $f.BaseName $f.BaseName 'Cards300-1'
+        }
+        continue
+    }
     if(!(Test-Path "$($dir.FullName)/WallBase.png")){continue}
     $name=$dir.Name
     foreach($target in 'Wall','Tree'){
@@ -80,3 +87,4 @@ $rows=foreach($dir in Get-ChildItem $Directory -Directory){
     }
 }
 if($rows){$rows|Export-Csv "$Directory/deltas.csv"}
+elseif($Flight){throw 'Compare flight views with a Cards300-1 reference and at least one other run'}

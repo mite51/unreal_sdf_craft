@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([ValidateSet('Development','Shipping','Editor')][string]$Configuration='Development',
-      [ValidateRange(0,16)][int[]]$Radii=@(1,2,4),
+      [ValidateRange(0,20)][int[]]$Radii=@(1,2,4),
       [ValidateRange(30,3600)][int]$TimeoutSeconds=300,
       [switch]$Raster,[switch]$Software,[switch]$Live)
 $ErrorActionPreference='Stop'

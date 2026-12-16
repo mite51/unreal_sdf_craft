@@ -4,6 +4,7 @@
 #include "Clip.h"
 #include "Remesh.h"
 #include "AdaptiveWorker.h"
+#include "StreamEdits.h"
 #include "terrain_mesh.h"
 #include "sdf_editor.h"
 #include "sdf_scenes.h"
@@ -51,6 +52,9 @@ struct SdfSession
     std::unique_ptr<ChunkSDFEngine> SecondEngine;
     bool SerialOnly=false;
     int WindowX=0,WindowZ=0,WindowRadius=0;
+    SdfDirtyColumns Invalidated;
+    std::map<std::pair<int,int>,uint16_t> BuiltTiles;
+    bool SparseSources=false;
     Lamps Lights;
     std::deque<Lamps> Past,Future;
     int Device;
@@ -313,11 +317,28 @@ static void trimSources(SdfSession& session,int x,int z,int radius)
     }
 }
 
+// Dense blocks are a cache. SDFState owns primitives, voxel overrides and
+// paint, all replayed by prepareTerrainChunk on a fresh procedural column.
+static constexpr int SourceRadius=3;
+static constexpr size_t SourceBudget=2048;
+
+static void trimBuiltTiles(SdfSession& session,int x,int z,int radius)
+{
+    for(auto it=session.BuiltTiles.begin();it!=session.BuiltTiles.end();)
+        if(std::abs(it->first.first-x)>radius || std::abs(it->first.second-z)>radius)
+            it=session.BuiltTiles.erase(it);
+        else ++it;
+}
+
 void SdfSetStreamWindow(SdfSession* s,int x,int z,int radius)
 {
-    if(!s || radius<0 || radius>16) return;
+    if(!s || radius<0 || radius>SdfMaxGenerationRadius) return;
     if(s->WindowRadius==radius && s->WindowX==x && s->WindowZ==z) return;
-    if(radius>1 || s->WindowRadius>1) trimSources(*s,4*x,4*z,radius);
+    s->SparseSources |= radius>SourceRadius;
+    // The streamer retires one outgoing strip incrementally. Retain its
+    // visibility metadata through quick reversals without retaining blocks.
+    trimBuiltTiles(*s,x,z,radius+1);
+    if(radius>1 || s->WindowRadius>1) trimSources(*s,4*x,4*z,std::min(radius,SourceRadius));
     s->WindowX=x;
     s->WindowZ=z;
     s->WindowRadius=radius;
@@ -326,9 +347,15 @@ void SdfSetStreamWindow(SdfSession* s,int x,int z,int radius)
 static int populate(SdfSession& session, int x, int z)
 {
     auto& world = session.Editor.land.terrain;
-    // The default cache covers any pair of tiles in a 3x3 window. Larger
-    // windows trim on movement or resize, preserving sources for live edits.
-    if(session.WindowRadius<=1) trimSources(session,x,z,2);
+    // Allow a strip of recent generation jobs to reuse their overlapping
+    // halos. Sweep between jobs, never while readers hold chunk pointers.
+    if(session.WindowRadius<=1)
+    {
+        trimSources(session,x,z,2);
+        trimBuiltTiles(session,x/4,z/4,2);
+    }
+    else if(session.SparseSources && world.chunks.size()>SourceBudget)
+        trimSources(session,4*session.WindowX,4*session.WindowZ,SourceRadius);
     std::vector<SourceJobs::Coord> missing;
     for (int j = z-1; j <= z+4; ++j)
         for (int i = x-1; i <= x+4; ++i)
@@ -350,6 +377,40 @@ static int populate(SdfSession& session, int x, int z)
     }
     for (auto [i,j] : missing) session.Editor.land.prepareTerrainChunk(*world.find(i,j));
     return int(missing.size());
+}
+
+bool meshHorizon(const World&,int,int,std::vector<Vertex>&,std::vector<uint32_t>&);
+
+const char* SdfBuildHorizon(SdfSession* s,int x,int z,SdfTileView* view)
+{
+    if(!s || !view) return "Invalid horizon request";
+    *view={};
+    try
+    {
+        auto& land=s->Editor.land;
+        if(!s->Library || !land.terrain.settings.smoothing) return nullptr;
+        for(int j=-1;j<=4;++j) for(int i=-1;i<=4;++i)
+            if(land.isSDFChunk(x*4+i,z*4+j)) return nullptr;
+        auto near=[&](int i,int j){return i>=x*64-1 && i<=x*64+64 && j>=z*64-1 && j<=z*64+64;};
+        for(const auto& cell:land.state.voxelEdits) if(near(cell.x,cell.z)) return nullptr;
+        for(const auto& item:land.state.terrainPaint) if(near(item.first.first,item.first.second)) return nullptr;
+        for(const auto& lamp:s->Lights) if(near(int(std::floor(lamp.X)),int(std::floor(lamp.Z)))) return nullptr;
+        const auto start=Clock::now();
+        const int generated=populate(*s,x*4,z*4);
+        const auto ready=Clock::now();
+        auto& mesh=s->Parts[0];
+        if(!meshHorizon(land.terrain,x*64,z*64,mesh.Vertices,mesh.Indices)) return nullptr;
+        view->Vertices=reinterpret_cast<const SdfVertex*>(mesh.Vertices.data());
+        view->Indices=mesh.Indices.data();
+        view->VertexCount=int(mesh.Vertices.size());
+        view->IndexCount=int(mesh.Indices.size());
+        view->Generated=generated;
+        view->Resident=int(land.terrain.chunks.size());
+        view->SourceMs=std::chrono::duration<double,std::milli>(ready-start).count();
+        view->MeshMs=std::chrono::duration<double,std::milli>(Clock::now()-ready).count();
+        return nullptr;
+    }
+    catch(const std::exception& e) { s->Error=e.what(); return s->Error.c_str(); }
 }
 
 const char* SdfBuild(SdfSession* session, int x, int z, SdfTileView* view)
@@ -499,6 +560,7 @@ const char* SdfBuildParts(SdfSession* session, int x, int z, uint16_t mask, SdfT
         }
         int used=0;
         const double kernelMs=adaptive ? meshAdaptive(*session,chunks,jobs,adaptive,output && parallel,used) : 0;
+        session->BuiltTiles[{x,z}] |= mask;
         for (auto* chunk:chunks) if (chunk) {
             chunk->terrainResident=true;
             chunk->dirty=chunk->urgent=false;
@@ -596,6 +658,7 @@ static void replayHistory(SDFEditor& editor, SdfAction action, const wchar_t* fi
     // setState conservatively touches the whole scene. Compare ordered edits,
     // retaining both old and new bounds so moved or removed shapes also rebuild.
     for (auto& item : land.terrain.chunks) item.second->dirty=false;
+    if(SdfRecording) SdfRecording->clear();
     const auto& current=land.state;
     auto changed = [&](const auto& oldItems,const auto& newItems,auto same,auto mark)
     {
@@ -699,10 +762,36 @@ static Lamps readLighting(const std::filesystem::path& file,float& hour,bool& pa
 
 static bool unsupported(SDFLandscape& land,const SdfLamp& l)
 {
-    if (!land.terrain.find(int(std::floor(l.X))>>4,int(std::floor(l.Z))>>4)) return false;
+    const auto* support=land.terrain.find(int(std::floor(l.X))>>4,int(std::floor(l.Z))>>4);
+    if (!support || !support->terrainResident) return false;
     Vec3 p(l.X,l.Y,l.Z), n(l.Nx,l.Ny,l.Nz);
     auto hit=land.pick(p+n*.38f,n*(-1.f),.75f,false,true);
     return !hit.hit || length(hit.position-p)>.14f;
+}
+
+// A teleport can make an already visible tile editable without a mesh build.
+// Restore the exact pick segment's bounding rectangle (at most 3x3 tiles)
+// including both neighbors at a diagonal corner. Keep unbuilt halos unpickable.
+static void restorePickSources(SdfSession& session, Vec3 origin, Vec3 direction)
+{
+    auto& world=session.Editor.land.terrain;
+    const auto end=origin+normalize(direction)*96.f;
+    auto tile=[](float p){return int(std::floor(p/64));};
+    if(world.chunks.size()+9*36>SourceBudget)
+        trimSources(session,4*session.WindowX,4*session.WindowZ,SourceRadius);
+    for(int z=tile(std::min(origin.z,end.z));z<=tile(std::max(origin.z,end.z));++z)
+        for(int x=tile(std::min(origin.x,end.x));x<=tile(std::max(origin.x,end.x));++x)
+        {
+            if(std::abs(x-session.WindowX)>session.WindowRadius ||
+               std::abs(z-session.WindowZ)>session.WindowRadius) continue;
+            const auto built=session.BuiltTiles.find({x,z});
+            if(built==session.BuiltTiles.end()) continue;
+            populate(session,4*x,4*z);
+            for(int n=0;n<16;++n) if(built->second & (1<<n))
+                world.find(4*x+n%4,4*z+n/4)->terrainResident=true;
+        }
+    for(auto& item : world.chunks) item.second->dirty=false;
+    session.Invalidated.clear();
 }
 
 bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
@@ -720,8 +809,10 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
         {
             for(int t=0;t<cmd.TileCount;++t) for(int n=0;n<16;++n)
             {
-                const auto* chunk=world.find(4*cmd.TileX[t]+n%4,4*cmd.TileZ[t]+n/4);
-                if(chunk && chunk->dirty) { result->DirtyMask|=1<<t; result->Chunks[t]|=uint16_t(1<<n); }
+                const int x=4*cmd.TileX[t]+n%4,z=4*cmd.TileZ[t]+n/4;
+                const auto* chunk=world.find(x,z);
+                if((chunk && chunk->dirty) || session->Invalidated.count({x,z}))
+                    { result->DirtyMask|=1<<t; result->Chunks[t]|=uint16_t(1<<n); }
             }
         };
         // Continuations must preserve the flags from the modifying command.
@@ -733,6 +824,7 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
         }
         if (session->Device < 0 && cmd.Action != SdfAction::Pick)
             throw std::runtime_error("Editing requires CUDA");
+        SdfRecordEdit record(session->Invalidated);
         for (auto& item : world.chunks) item.second->dirty = false;
         editor.notice.clear();
         result->Floor = std::floor(terrainHeight(16,-300));
@@ -799,6 +891,7 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
         default:
         {
             auto vec = [](const float* p) { return Vec3(p[0],p[1],p[2]); };
+            if(session->SparseSources) restorePickSources(*session,vec(cmd.Origin),vec(cmd.Direction));
             auto hit = land.pick(vec(cmd.Origin),vec(cmd.Direction),96.f,false,true);
             if (!hit.hit) throw std::runtime_error("No surface in reach");
             result->HasHit = true;

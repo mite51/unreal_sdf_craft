@@ -9,6 +9,9 @@ struct FSdfRenderData
 {
     FStaticMeshVertexBuffers Vertices;
     FDynamicMeshIndexBuffer32 Indices;
+    // Direct uploads retain GPU buffers across proxy recreation. The CPU
+    // render arrays are scratch, independent of collision points and faces.
+    uint32 VertexCount=0, IndexCount=0;
     TUniquePtr<Cave::Brick> Light;
     TSharedPtr<struct FSdfLumen> Lumen;
     TSharedPtr<struct FSdfGpuStreams> Gpu;

@@ -13,7 +13,8 @@ FTreeGeometry::FTreeGeometry(const SdfTree& Tree,bool BuildLumen)
     Render=MakeUnique<FStaticMeshRenderData>();
     // Bushes and small saplings have very few cards. Retain their full
     // silhouette instead of dropping two in three cards at a single switch.
-    const int Levels=Tree.Damage || Tree.Height<=3.f ? 1 : 2;
+    const int Levels=Tree.Damage || Tree.Height<=3.f ? 1 :
+        (FParse::Param(FCommandLine::Get(),TEXT("SdfFullBranches")) ? 2 : 3);
     Render->AllocateLODResources(Levels);
     FBox Bounds(ForceInit);
     for (int L=0;L<Levels;++L)
@@ -24,12 +25,29 @@ FTreeGeometry::FTreeGeometry(const SdfTree& Tree,bool BuildLumen)
         TArray<int32> Map;
         Map.Init(-1,View.VertexCount);
         TArray<uint32> Source,Indices;
+        // Preserve complete leaf cards and the original species silhouette.
+        // At long range merge wood vertices within a subpixel grid cell.
+        TMap<FIntVector,int32> Clusters;
         Indices.Reserve(View.IndexCount);
         for (int I=0;I<View.IndexCount;++I)
         {
             const auto Index=View.Indices[I];
-            if (Map[Index]<0) Map[Index]=Source.Add(Index);
+            if (Map[Index]<0)
+            {
+                const auto& Point=View.Vertices[Index];
+                int32 Remapped=Source.Num();
+                if(L==2 && Point.Layers[0]<6)
+                {
+                    const auto* P=Point.Position;
+                    const FIntVector Cell(FMath::RoundToInt(P[0]*6),FMath::RoundToInt(P[1]*6),FMath::RoundToInt(P[2]*6));
+                    Remapped=Clusters.FindOrAdd(Cell,Remapped);
+                }
+                if(Remapped==Source.Num()) Source.Add(Index);
+                Map[Index]=Remapped;
+            }
             Indices.Add(Map[Index]);
+            if(L==2 && I%3==2 && (Indices.Last()==Indices.Last(1) || Indices.Last()==Indices.Last(2) ||
+                Indices.Last(1)==Indices.Last(2))) Indices.SetNum(Indices.Num()-3,EAllowShrinking::No);
         }
         V.PositionVertexBuffer.Init(Source.Num());
         V.StaticMeshVertexBuffer.Init(Source.Num(),4);
@@ -75,10 +93,12 @@ FTreeGeometry::FTreeGeometry(const SdfTree& Tree,bool BuildLumen)
     }
     Render->Bounds=FBoxSphereBounds(Bounds);
     Render->ScreenSize[0].Default=1.f;
-    if (Levels==2)
+    if (Levels>=2)
     {
         const float RangeCm=FMath::Max(6500.f,Tree.Height*400.f);
         Render->ScreenSize[1].Default=FMath::Clamp(float(Render->Bounds.SphereRadius)/RangeCm,.005f,.16f);
+        if(Levels==3) Render->ScreenSize[2].Default=FMath::Min(.5f*Render->ScreenSize[1].Default,
+            float(Render->Bounds.SphereRadius)/50000.f);
     }
 }
 
@@ -144,9 +164,7 @@ void FForestScene::Remove(FIntPoint Tile)
     if (!Tiles.RemoveAndCopyValue(Tile,Old)) return;
     for (auto Key:Old)
     {
-        bool Shared=false;
-        for (const auto& Other:Tiles) if (Other.Value.Contains(Key)) { Shared=true; break; }
-        if (!Shared) Erase(Key);
+        if (--Sites.FindChecked(Key).TileCount==0) Erase(Key);
     }
 }
 
@@ -179,10 +197,15 @@ uint64 FForestScene::LightFieldId(FIntPoint Key) const
 bool FForestScene::CheckLightFields(bool Enabled,FString& Report) const
 {
     TSet<uint64> Ids;
+    TSet<const UStaticMesh*> Checked;
     int Instances=0,PrivateMeshes=0,TraceMeshes=0;
     int64 Bytes=0;
     auto CheckMesh=[&](UStaticMeshComponent* C)
     {
+        // Near and distant batches intentionally share one asset per species.
+        const UStaticMesh* Mesh=C->GetStaticMesh();
+        if(Checked.Contains(Mesh)) return true;
+        Checked.Add(Mesh);
 #if RHI_RAYTRACING
         const auto* Render=C->GetStaticMesh()->GetRenderData();
         if(Render->RayTracingProxy)
@@ -217,45 +240,66 @@ bool FForestScene::CheckLightFields(bool Enabled,FString& Report) const
     return Valid && Instances>Batches.Num();
 }
 
-void FForestScene::Update(AActor* Root,UMaterialInterface* Material,FIntPoint Tile,const TArray<FTreeSite>& Trees)
+void FForestScene::Update(AActor* Root,UMaterialInterface* Material,FIntPoint Tile,const TArray<FTreeSite>& Trees,bool Distant)
 {
     // Planting sites are immutable for the lifetime of a world. Neighboring
     // tiles share an instance when the same crown crosses their boundary.
     auto& Keys=Tiles.FindOrAdd(Tile);
-    auto Setup=[&](UStaticMeshComponent* C,const FTreeSite& Tree)
+    auto Setup=[&](UStaticMeshComponent* C,const FTreeSite& Tree,bool Far)
     {
         Root->AddInstanceComponent(C);
         C->SetMobility(EComponentMobility::Movable);
         C->SetCanEverAffectNavigation(false);
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        C->SetStaticMesh(Tree.Geometry->Install(C,Material));
+        // Both batches share the same asset. Distant trees keep the original
+        // far canopy and shadows without rebuilding the near ray tracing set.
+        const auto* Other=Tree.Damage ? nullptr : Batches.FindRef(Far?Tree.Slot:~Tree.Slot);
+        if(Other) C->SetStaticMesh(Other->GetStaticMesh());
+        else C->SetStaticMesh(Tree.Geometry->Install(C,Material));
+        if(Far)
+        {
+            C->bOverrideMinLOD=true;
+            C->MinLOD=C->GetStaticMesh()->GetRenderData()->LODResources.Num()-1;
+            C->SetVisibleInRayTracing(false);
+            C->SetAffectDistanceFieldLighting(false);
+            C->SetAffectDynamicIndirectLighting(false);
+        }
         C->SetCastShadow(!FParse::Param(FCommandLine::Get(),TEXT("SdfNoTreeShadows")));
         C->RegisterComponent();
     };
     for (const auto& Tree:Trees)
     {
-        Keys.Add(Tree.Key);
-        if (const auto* Old=Sites.Find(Tree.Key))
+        bool AlreadyPresent=false;
+        Keys.Add(Tree.Key,&AlreadyPresent);
+        int32 TileCount=1;
+        const bool Far=Distant && !Tree.Damage;
+        if (auto* Old=Sites.Find(Tree.Key))
         {
-            if (Old->Damage==Tree.Damage) continue;
+            if(!AlreadyPresent) ++Old->TileCount;
+            // A crown may cross a tile edge. Its root owns detail changes.
+            const bool OwnsRoot=Tile==FIntPoint(Tree.Key.X>>6,Tree.Key.Y>>6);
+            if (Old->Damage==Tree.Damage && (!OwnsRoot || Old->Distant==Far)) continue;
+            TileCount=Old->TileCount;
             Erase(Tree.Key);
         }
         auto& P=Sites.Add(Tree.Key);
+        P.TileCount=TileCount;
         P.Damage=Tree.Damage;
+        P.Distant=Far;
         if (!Tree.Geometry) continue;
         if (Tree.Damage)
         {
             P.Damaged=NewObject<UStaticMeshComponent>(Root);
             P.Damaged->SetWorldTransform(Tree.Transform);
-            Setup(P.Damaged,Tree);
+            Setup(P.Damaged,Tree,false);
         }
         else
         {
-            auto& Batch=Batches.FindOrAdd(Tree.Slot);
+            auto& Batch=Batches.FindOrAdd(Far ? ~Tree.Slot : Tree.Slot);
             if (!Batch)
             {
                 Batch=NewObject<UInstancedStaticMeshComponent>(Root);
-                Setup(Batch,Tree);
+                Setup(Batch,Tree,Far);
             }
             P.Batch=Batch;
             P.Id=Batch->AddInstanceById(Tree.Transform,true);

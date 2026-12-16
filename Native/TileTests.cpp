@@ -12,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <stdexcept>
+#include <map>
 
 // Rasterize the workshop from above at 10 cm spacing. Ignore tree cover,
 // so it cannot mask a missing terrain partition or a gap at x=16.
@@ -154,6 +155,8 @@ static void checkEditing(SdfSession* session)
         act(A::Undo).LampCount!=0 || act(A::Redo).LampCount!=1 || act(A::Torch).LampCount!=0)
         throw std::runtime_error("Lighting persistence failed");
     if (act(A::Mine).VoxelCount != 1) throw std::runtime_error("Mine failed");
+    SdfSetStreamWindow(session,8,-5,20);
+    SdfSetStreamWindow(session,0,-5,20);
     if (act(A::Pick).Hit[1] >= original-.02f) throw std::runtime_error("Voxel still filled");
     act(A::Undo);
     if (std::abs(act(A::Pick).Hit[1]-original)>.02f) throw std::runtime_error("Undo failed");
@@ -175,6 +178,16 @@ static void checkEditing(SdfSession* session)
         if(!probe.Valid || probe.Chunks[0]!=cut.Chunks[t]) throw std::runtime_error("Dirty continuation lost masks");
     }
     cmd=savedCmd;
+    // Both sides of the seam remain visible but lose their dense blocks.
+    SdfSetStreamWindow(session,8,-5,20);
+    for(auto action : {A::Undo,A::Redo})
+    {
+        const auto history=act(action);
+        if(history.Chunks[0]!=cut.Chunks[0] || history.Chunks[1]!=cut.Chunks[1])
+            throw std::runtime_error("Evicted seam lost history invalidation");
+    }
+    SdfSetStreamWindow(session,0,-5,20);
+    if(act(A::Pick).Hit[1]>original-.4f) throw std::runtime_error("Evicted cut not restored");
     SdfSetStreamWindow(session,0,-5,1);
     for (int t=0;t<2;++t)
     {
@@ -291,6 +304,55 @@ static void checkMountain(const SdfTileView& tile, int tileZ)
     if (!(after<before)) throw std::runtime_error("No reduction in alpine ridge jaggedness");
 }
 
+// Check the coarse topology independently of the coarsener. Every internal
+// edge is shared, every boundary edge is one metre and the projected area
+// covers the tile. Sample the resulting surface at all original grid points.
+static std::array<float,65*65> checkHorizon(const SdfTileView& mesh)
+{
+    std::array<float,65*65> heights{};
+    std::map<std::pair<int,int>,int> edges;
+    int area=0;
+    for(int i=0;i<mesh.IndexCount;i+=3)
+    {
+        int x[3],z[3],key[3];
+        float h[3];
+        for(int j=0;j<3;++j)
+        {
+            const auto index=mesh.Indices[i+j];
+            if(index>=unsigned(mesh.VertexCount)) throw std::runtime_error("Bad horizon index");
+            const auto* p=mesh.Vertices[index].Position;
+            x[j]=int(p[0]); z[j]=int(p[2]); h[j]=p[1];
+            if(x[j]<0 || x[j]>64 || z[j]<0 || z[j]>64 || x[j]!=p[0] || z[j]!=p[2])
+                throw std::runtime_error("Invalid horizon lattice");
+            key[j]=z[j]*65+x[j];
+        }
+        for(int j=0;j<3;++j) ++edges[std::minmax(key[j],key[(j+1)%3])];
+        auto side=[&](int a,int b,int u,int v){
+            return (z[b]-z[a])*(u-x[a])-(x[b]-x[a])*(v-z[a]);
+        };
+        int twice=side(0,1,x[2],z[2]);
+        if(twice<=0) throw std::runtime_error("Inverted horizon triangle");
+        area+=twice;
+        for(int u=*std::min_element(x,x+3);u<=*std::max_element(x,x+3);++u)
+            for(int v=*std::min_element(z,z+3);v<=*std::max_element(z,z+3);++v)
+            {
+                int a=side(1,2,u,v),b=side(2,0,u,v),c=side(0,1,u,v);
+                if(a>=0 && b>=0 && c>=0) heights[v*65+u]=(a*h[0]+b*h[1]+c*h[2])/twice;
+            }
+    }
+    int boundary=0;
+    for(auto [edge,count]:edges)
+    {
+        int a=edge.first,b=edge.second;
+        if(count==2) continue;
+        if(count!=1 || !((b-a==1 && (a/65==0 || a/65==64)) || (b-a==65 && (a%65==0 || a%65==64))))
+            throw std::runtime_error("Open edge in horizon");
+        ++boundary;
+    }
+    if(boundary!=256 || area!=8192) throw std::runtime_error("Incomplete horizon");
+    return heights;
+}
+
 static void checkForest(SdfSession* s)
 {
     const SdfTree* trees=nullptr;
@@ -319,6 +381,25 @@ static void checkForest(SdfSession* s)
     }
     printf("Catalog triangles %lld near, %lld distant\n",(long long)detailed,(long long)distant);
     if (distant>=detailed) throw std::runtime_error("No forest LOD reduction");
+    int reduced=0;
+    for(int x:{-15,-8,-2,2,7,14})
+    {
+        SdfTileView far{},full{};
+        if(auto e=SdfBuildHorizon(s,x,-5,&far)) throw std::runtime_error(e);
+        if(!far.IndexCount) continue;
+        const auto heights=checkHorizon(far);
+        if(auto e=SdfBuild(s,x,-5,&full)) throw std::runtime_error(e);
+        for(int i=0;i<full.VertexCount;++i)
+        {
+            const auto* p=full.Vertices[i].Position;
+            const bool boundary=p[0]==0 || p[0]==64 || p[2]==0 || p[2]==64;
+            if(std::abs(heights[int(p[2])*65+int(p[0])]-p[1])>(boundary?.0001f:.1801f))
+                throw std::runtime_error("Horizon elevation mismatch");
+        }
+        printf("Horizon x=%d triangles=%d original=%d\n",x,far.IndexCount/3,full.IndexCount/3);
+        if(far.IndexCount<full.IndexCount) ++reduced;
+    }
+    if(!reduced) throw std::runtime_error("No horizon simplification");
     SdfTileView tile{};
     if (auto e=SdfBuild(s,0,-5,&tile)) throw std::runtime_error(e);
     if (tile.TreeVertices) throw std::runtime_error("Duplicate procedural mesh");
@@ -357,6 +438,9 @@ static void checkForest(SdfSession* s)
         act(SdfAction::Mine);
         auto after=snapshot();
         if (!after[i].Damage) { act(SdfAction::Undo); continue; }
+        SdfTileView edited{};
+        if(SdfBuildHorizon(s,0,-5,&edited) || edited.IndexCount)
+            throw std::runtime_error("Simplified an edited tile");
         if (after[i].Cells!=t.Cells-1 || !after[i].Near.IndexCount) throw std::runtime_error("Damage mismatch");
         for (size_t j=0;j<before.size();++j)
             if (j!=i && after[j].Damage) throw std::runtime_error("Unrelated tree changed");

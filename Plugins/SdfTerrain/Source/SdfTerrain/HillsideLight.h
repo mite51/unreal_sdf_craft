@@ -6,6 +6,8 @@
 struct FHillsideLight
 {
     Cave::Field Field;
+    // Lamp props remain visible beyond the dense cave lighting window.
+    TSet<FIntPoint> LoadedChunks;
     class UExponentialHeightFogComponent* Fog=nullptr;
     class UPostProcessComponent* Exposure=nullptr;
     bool Underwater=false,Photo=false,WasPaused=false;
@@ -14,6 +16,7 @@ struct FHillsideLight
     void SetPhoto(bool On);
     UTexture2D* Atlas=nullptr;
     FIntPoint AtlasTile=FIntPoint::ZeroValue;
+    FIntPoint UploadedTile=FIntPoint::ZeroValue;
     bool AtlasMoved=true;
     class UDirectionalLightComponent *Sun=nullptr,*Moon=nullptr;
     class USkyLightComponent* Sky=nullptr;
@@ -22,6 +25,7 @@ struct FHillsideLight
     UMaterialInstanceDynamic* Foliage=nullptr;
     UMaterialInstanceDynamic* Clouds=nullptr;
     TArray<SdfLamp> Lamps;
+    TArray<SdfLamp> VisibleLamps;
     TArray<USceneComponent*> Props;
     TArray<class UPointLightComponent*> Highlights;
     TArray<FVector> Flames;

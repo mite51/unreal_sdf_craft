@@ -78,10 +78,15 @@ struct Field
     void solve()
     {
         std::vector<Cell> queue;
-        for(auto [k,b]:live)
+        std::vector<Brick*> changed;
+        changed.reserve(dirty.size());
+        for(const auto& k:dirty)
         {
-            b->updating=dirty.count(k)>0;
-            if(!b->updating) continue;
+            auto found=live.find(k);
+            if(found==live.end()) continue;
+            Brick* b=found->second;
+            changed.push_back(b);
+            b->updating=true;
             int x=k.first,y=k.second;
             int d=0;
             for(Key neighbor:{Key{x+1,y},Key{x-1,y},Key{x,y+1},Key{x,y-1}})
@@ -92,7 +97,7 @@ struct Field
             for(int i=0;i<Brick::Count;i++)
                 b->cells[i]={static_cast<unsigned char>(i/256>=b->roof[i%256]?15:0),0};
         }
-        for(auto [k,b]:live) if(b->updating)
+        for(auto* b:changed)
         {
             // Seed only the lip of each skylit column and unchanged borders.
             for(int d=0;d<4;d++)
@@ -147,6 +152,8 @@ struct Field
                 queue.push_back(n);
             }
         }
+        // Do not keep pointers to bricks that can be evicted between solves.
+        for(auto* b:changed) b->updating=false;
         dirty.clear();
     }
 };

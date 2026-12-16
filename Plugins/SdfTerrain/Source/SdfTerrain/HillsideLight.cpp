@@ -1,4 +1,5 @@
 #include "HillsideLight.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/VolumetricCloudComponent.h"
@@ -119,17 +120,28 @@ void FHillsideLight::Update(const SdfResult& Result)
 void FHillsideLight::Flush(AActor* Root)
 {
     if(!Atlas || (Field.dirty.empty() && !Refresh && !AtlasMoved)) return;
+    TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_LightFlush);
     if(Refresh)
     {
-        for(auto* C:Props) C->DestroyComponent();
-        Props.Reset();
-        Flames.Reset();
+        TArray<SdfLamp> Visible;
         Field.sources.clear();
         for(auto& L:Lamps)
         {
             auto P=Source(L);
             Field.sources.push_back(P);
-            if(!Field.live.count({P.x>>4,P.y>>4})) continue;
+            if(LoadedChunks.Contains({P.x>>4,P.y>>4})) Visible.Add(L);
+        }
+        const bool RebuildProps=Visible.Num()!=VisibleLamps.Num() || (!Visible.IsEmpty() &&
+           FMemory::Memcmp(Visible.GetData(),VisibleLamps.GetData(),Visible.Num()*sizeof(SdfLamp)));
+        if(RebuildProps)
+        {
+            for(auto* C:Props) C->DestroyComponent();
+            Props.Reset();
+            Flames.Reset();
+            VisibleLamps=MoveTemp(Visible);
+        }
+        if(RebuildProps) for(auto& L:VisibleLamps)
+        {
             const auto A=Mount(L),B=Tip(L);
             Flames.Add(B);
             for(int I=0;I<2;I++)
@@ -154,13 +166,25 @@ void FHillsideLight::Flush(AActor* Root)
         }
         Refresh=false;
     }
-    Field.solve();
-    // The toroidal atlas holds exactly twelve chunks along either axis.
-    // Distant tiles use ordinary surface lighting rather than aliasing it.
-    for(auto [K,Brick]:Field.live) if((Brick->updating || AtlasMoved) &&
-        K.first>=(AtlasTile.X-1)*4 && K.first<(AtlasTile.X+2)*4 &&
-        K.second>=(AtlasTile.Y-1)*4 && K.second<(AtlasTile.Y+2)*4)
+    // The same world chunk always maps to the same toroidal slot. Only
+    // upload dirty or newly exposed pages, even when a whole row retires.
+    auto InWindow=[](Cave::Key K,FIntPoint Center)
     {
+        return K.first>=(Center.X-1)*4 && K.first<(Center.X+2)*4 &&
+               K.second>=(Center.Y-1)*4 && K.second<(Center.Y+2)*4;
+    };
+    TArray<Cave::Key> Pages;
+    for(auto K:Field.dirty) if(InWindow(K,AtlasTile)) Pages.Add(K);
+    if(AtlasMoved)
+        for(int Y=(AtlasTile.Y-1)*4;Y<(AtlasTile.Y+2)*4;++Y)
+            for(int X=(AtlasTile.X-1)*4;X<(AtlasTile.X+2)*4;++X)
+                if(!InWindow({X,Y},UploadedTile) && !Field.dirty.count({X,Y})) Pages.Emplace(X,Y);
+    Field.solve();
+    for(auto K:Pages)
+    {
+        auto Found=Field.live.find(K);
+        if(Found==Field.live.end()) continue;
+        auto* Brick=Found->second;
         auto* Bytes=new uint8[sizeof(Brick->cells)];
         const uint8 U=(K.first&15)<<4,V=(K.second&15)<<4;
         for(int I=0;I<Cave::Brick::Count;I++)
@@ -171,6 +195,7 @@ void FHillsideLight::Flush(AActor* Root)
         auto* Region=new FUpdateTextureRegion2D(((K.first%12+12)%12)*256,((K.second%12+12)%12)*128,0,0,256,128);
         Atlas->UpdateTextureRegions(0,1,Region,512,2,Bytes,[](uint8* Data,const FUpdateTextureRegion2D* R){delete[] Data; delete R;});
     }
+    UploadedTile=AtlasTile;
     AtlasMoved=false;
 }
 

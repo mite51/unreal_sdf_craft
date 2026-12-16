@@ -54,11 +54,16 @@ void ASdfExplorer::Tick(float Dt)
     if (PC->WasInputKeyJustPressed(EKeys::F))
     {
         if (!GetCharacterMovement()->IsFlying()) Fly(true);
-        else if (Stream->Ready() && GetWorld()->LineTraceTestByChannel(GetActorLocation(),
+        else if (Stream->GroundReady(GetActorLocation()) && GetWorld()->LineTraceTestByChannel(GetActorLocation(),
                  GetActorLocation()-FVector(0,0,15000),ECC_Visibility)) Fly(false);
         else Stream->Status=TEXT("Wait for ground below");
     }
     auto* Move=GetCharacterMovement();
+    if (!Move->IsFlying() && !Stream->GroundReady(GetActorLocation()))
+    {
+        Fly(true);
+        Stream->Status=TEXT("Wait for ground below");
+    }
     const bool Flying=Move->IsFlying();
     const bool Boost=Flying && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
     const float Scale=Boost ? 3.f : 1.f;

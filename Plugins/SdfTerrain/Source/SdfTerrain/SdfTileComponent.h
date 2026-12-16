@@ -23,6 +23,9 @@ public:
     static TSharedPtr<FSdfCook> PrepareCook(const TSharedPtr<FSdfRenderData>& Mesh);
     void BeginCook(TSharedPtr<FSdfCook> Job);
     bool PollCook();
+    bool PromoteCollision();
+    void ReleaseCollision();
+    void CookStandard();
     void CookDone(bool Success) { CookFinished=FPlatformTime::Seconds(); Cooked = Success; Failed = !Success; }
     UBodySetup* GetBodySetup() override { return Body; }
     bool GetPhysicsTriMeshData(FTriMeshCollisionData* Out, bool) override;

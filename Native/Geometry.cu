@@ -117,9 +117,10 @@ struct GeometryPool {
     cudaStream_t stream=nullptr;
     cudaEvent_t clipRead=nullptr;
     void* device=nullptr;
-    // Three full-size slots and two bounded spill buffers. Rapid paired
-    // undo/redo can reach the next edit before graphics retires both tiles.
-    Slot slots[5];
+    // Three full-size slots, two edit spills and one additional pair for
+    // regular tiles. Skipping distant physics can outrun graphics retirement.
+    static constexpr unsigned TransferSlots=7;
+    Slot slots[TransferSlots];
     unsigned cursor=0;
     std::vector<Bench::Chunk> snapshots;
     Bench::Chunk* chunks=nullptr;
@@ -197,8 +198,9 @@ int transferGeometry(GeometryPool*& pool,void* device,int index,World& world,int
             nv+=p.VertexCount; ni+=p.IndexCount;
         }
         if(!out->Mask) return 0;
-        unsigned slot=5;
-        const unsigned limit=out->Bytes<=8*1024*1024 ? 5 : 3;
+        const unsigned limit=out->Bytes<=2*1024*1024 ? GeometryPool::TransferSlots :
+                             out->Bytes<=8*1024*1024 ? 5 : 3;
+        unsigned slot=limit;
         for(unsigned i=0;i<limit;++i) {
             const unsigned candidate=i<3 ? (g.cursor+i)%3 : i;
             // A CUDA-ready but unsubmitted lease still belongs to the
@@ -209,7 +211,7 @@ int transferGeometry(GeometryPool*& pool,void* device,int index,World& world,int
                 break;
             }
         }
-        if(slot==5) return -6;
+        if(slot==limit) return -6;
         auto& s=g.slots[slot];
         if(slot<3) g.cursor=(slot+1)%3;
         if(s.size<out->Bytes) {

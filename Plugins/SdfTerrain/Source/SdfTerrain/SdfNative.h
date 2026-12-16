@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
 
+inline constexpr int SdfMaxGenerationRadius = 20;
+
 struct SdfVertex
 {
     float Position[3];
@@ -124,6 +126,8 @@ extern "C"
     SDF_NATIVE void SdfDestroy(SdfSession* Session);
     // Selected chunks have independent, zero-based indices and tile-local positions.
     SDF_NATIVE const char* SdfBuildParts(SdfSession*, int X, int Z, uint16_t Mask, SdfTileView* Summary, SdfTileView* Parts);
+    // An empty successful result requests full resolution for this tile.
+    SDF_NATIVE const char* SdfBuildHorizon(SdfSession*,int X,int Z,SdfTileView* View);
     // One caller per session. Views remain valid until the next build.
     SDF_NATIVE const char* SdfBuild(SdfSession* Session, int X, int Z, SdfTileView* View);
 }

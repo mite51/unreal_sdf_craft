@@ -19,7 +19,10 @@ replace(writer, writer + " out.precision(9);")
 # Workers only read a fully populated tile and halo. Leave the serial path
 # available for standalone mesh calls and the original landscape telemetry.
 replace('#include "sdf_world.h"', '''#include "sdf_world.h"
-#include "AdaptiveWorker.h"''')
+#include "AdaptiveWorker.h"
+#include "StreamEdits.h"''')
+invalidate = "            if (Chunk* c = terrain.find(cx, cz)) {"
+replace(invalidate, "            if (SdfRecording) SdfRecording->emplace(cx, cz);\n" + invalidate)
 prepare = "applyStateToWorldChunk(const_cast<Chunk&>(chunk));"
 replace(prepare, "if (!SdfWorkerEngine) " + prepare)
 replace("buildTerrainUpload(chunk.cx, chunk.cz);",
