@@ -14,6 +14,15 @@ def replace(old, new):
 
 
 writer = "std::ofstream out(path);"
+replace("    switch (type) {\n        case SDF_BOX:", """    switch (type) {
+        case SDF_STAIRS:
+            p.params[0]=p.params[1]=p.params[2]=.5f;
+            p.params[3]=3; p.params[4]=1; p.params[5]=.02f;
+            break;
+        case SDF_BOX:""")
+for next_line in ("e = {p.params[0], p.params[1], p.params[2]};", "p.params[axis] = halfExt;"):
+    case = "        case SDF_BOX:\n            " + next_line
+    replace(case, "        case SDF_STAIRS:\n" + case)
 replace(writer, writer + " out.precision(9);")
 
 # Workers only read a fully populated tile and halo. Leave the serial path

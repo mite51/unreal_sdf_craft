@@ -24,6 +24,9 @@ public:
 
 private:
     float NormalAcceleration = 0.f;
+    int CastleWaypoint=-1;
+    float WalkTime=0;
+    void CheckCastleWalk(float Dt,class UTerrainStream& Stream);
 };
 
 UCLASS()

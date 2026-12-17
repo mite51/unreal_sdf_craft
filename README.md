@@ -4,6 +4,58 @@
 
 This is the UE 5.9 Win64 project. The runtime plugin streams a configurable grid of 64-block terrain tiles into the engine Entry map, starting at 3×3 by default. Normal play opens at the hillside workshop. Editing and authored scenes need a usable CUDA device. Direct mesh sharing also needs a matching D3D12 adapter. The CPU fallback provides ordinary terrain. The benchmark retains the earlier procedural scene with collision and editing disabled.
 
+## Timber house and hilltop castle in `test_scene`
+
+Unreal Editor opens **Content → Maps → test_scene** by default. Press **Play** in the selected viewport. Open **Workshop** in the same folder to switch back. Both maps are intentionally empty until play starts. The selected map takes precedence over the standalone `-SdfTestScene` flag.
+
+Run `./Tools/Launch.ps1 -TestScene` to play the [timber house](Concepts/PanelHouse.png) with the Development Editor build. This passes `-SdfTestScene` to Unreal in game mode. Without a scene flag, the standalone launcher still opens the workshop. Rebuild SdfCuda and SdfCraftEditor after pulling the source. For packaged play, rebuild the package and specify `-Configuration Development` or `-Configuration Shipping`.
+
+Use **H** for the house, **N** for the [stairs](Concepts/HouseStairs.png) and **T** for the [upstairs landing](Concepts/HouseLanding.png). The two rooms have open doorways. The exterior doors are static panels. Fly through them or mine the panels to enter on foot.
+
+Use **B** for the [castle](Concepts/HillCastle.png) and **C** for the courtyard. Press **F** to walk once the ground loads. Enter the keep opposite the gate and start at the left end of the [staircase](Concepts/KeepHall.png) along the back wall. The stairs, floors and railings use individually editable cells. Select Deck and press **X** to switch between wood and stone. The stone foundation, approach stairs and blue spires use SDF shapes. Two inverted stair blocks form the [gate arch](Concepts/GateArch.png).
+
+| Height above courtyard | Route |
+|---|---|
+| 4 m | Exit either side of the keep onto the wall walk. Turn toward the gate and take the short stairs into a front tower. |
+| 6 m | Cross the [gatehouse](Concepts/GateWalk.png) between the towers. Short flights at both ends climb to the front battlements. |
+| 8 m | From the second keep landing, cross either upper gallery to the corresponding blue-roofed tower. |
+| 12 m | Follow the stairs in the keep to its [roof](Concepts/CastleOverview.png). |
+
+In Build mode, select Steps and press **X** for an inverted stone stair. Rotate it with **R** to mirror the gate. For the [open timber stairs](Concepts/HouseStairs.png), place Oak stairs one cell up and one cell across for each section. Press **X** to select the small triangular ends that fit directly below each raised section and complete the two stringers.
+
+The [castle flight](Concepts/GateSteps.png), [porch](Concepts/PorchSteps.png) and placeable stone Steps each use one [stairs primitive](Native/Stairs.inl). In a prefab recipe, call `stairs(center, width, depth, count, climb, base)` in metres. The center includes the solid base, which defaults to zero height. Steps descend toward local +Z in native coordinates. Cell mining cuts the flight and repairing removes that cut. Older saves retain their original stacked boxes. The stair-specific mortar pattern in `Tools/Surfaces.hlsl` is fitted to the two original locations.
+
+### Build and mine in `test_scene`
+
+| Input | Effect |
+|---|---|
+| 1 + left click | Clear the outlined one-metre cell. This selects the hit piece for building. Away from prefabs, mine terrain as usual. |
+| 2 + left click | Cut a sphere through SDF sections or terrain. Generated panels use cell mining. |
+| 6 | Enter Build mode. A cyan outline follows the one-metre grid. |
+| J | Toggle live building SDF outlines. Cyan adds material and pink cuts it away. |
+| Comma / Period | Cycle backwards or forwards through the building sections and cell edits. |
+| U | Cycle between both operations, additions only and cuts only while outlines are visible. |
+| Middle click | Pick an existing part and its orientation and enter Build mode. |
+| Mouse wheel | Cycle through single-cell building pieces. |
+| X in Build | Cycle door sections, window halves, framing, gables, partitions, masonry or banner variants for new cells. Repairs of the same type recover the original detail. |
+| R / Page Up / Page Down | Turn the preview 90° or adjust its height by one metre. |
+| Right click in Build | Place the preview. Aim through a [mined cell](Concepts/PanelHouseMined.png) to repair just that cell, or scroll to fill it with a different single block. |
+| Left click in Build | Mine one cell of a prefab. |
+| Z / Y | Undo or redo across building and terrain edits. |
+| F5 / F9 | Save or load the whole scene. |
+
+[Watermill.cpp](Plugins/SdfTerrain/Source/SdfTerrain/Watermill.cpp) lays out the 8 × 8 m house. The foundation, steps, upper floor, ceiling, chimney and pitched roof use [SDF sections](Native/WatermillSdf.h). The walls, gables, timber framing, doors and windows use [generated geometry](Plugins/SdfTerrain/Source/SdfTerrain/HousePanels.cpp). Each occupied cell owns the geometry inside that metre. The quarter-metre walls have trim on a 6.25 cm grid. [Window openings](Concepts/PanelHouseGlass.png) contain translucent panes with collision. A window and its frame come out together when [mined](Concepts/PanelHouseWindowMined.png).
+
+Mining a panel removes the entire cell. Aim through its opening to restore it or select another block to fill it. Middle-click a panel to copy its orientation and detail. The SDF brush tools apply only to distance-field surfaces. The J overlay shows those shapes. The [earlier SDF viewer](Concepts/TimberHouseSDF.html) documents the all-SDF version.
+
+F5/F9 use `Saved/SaveGames/Hillside/hill-castle-v2.sdf`. The earlier castle, house and mill slots stay separate. Launch with `-SdfTestScene -SdfCastleWalk` to test the routes using character collision. To test picking, replacement and persistence, launch with `-SdfTestScene -SdfViews=<empty-output-directory> -SdfPartProbe`. [HouseMaterials.py](Tools/HouseMaterials.py) regenerates the two architectural materials via Unreal Editor's Python plugin.
+
+To regenerate just the mill's terrain material, close the editor and run the following from the project root.
+
+```powershell
+& "$env:UE_ROOT/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" "$PWD/SdfCraft.uproject" -run=pythonscript "-script=$PWD/Tools/Landscape.py" -EnablePlugins=PythonScriptPlugin -SdfMaterialsOnly -SdfMillOnly -unattended -nullrhi -nosplash
+```
+
 ## Play the workshop
 
 Press **Tab** or **tilde** in a Development build to open the console. Tab again expands it, and a third press closes it. Use the arrow keys for command completion. Escape clears typed text or closes an empty console.

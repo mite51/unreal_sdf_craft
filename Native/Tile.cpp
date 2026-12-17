@@ -8,12 +8,15 @@
 #include "terrain_mesh.h"
 #include "sdf_editor.h"
 #include "sdf_scenes.h"
+#include "WatermillSdf.h"
+#include "sdf/SDFEval.cuh"
 #include "trees/forest_library.h"
 #include "trees/tree_placement.h"
 #include <deque>
 #include <fstream>
 #include <iomanip>
 #include <set>
+#include <map>
 #include <cstdio>
 
 #include <chrono>
@@ -39,6 +42,12 @@ struct ChunkMesh
 };
 
 using Lamps = std::vector<SdfLamp>;
+using Blocks = std::vector<SdfBlock>;
+struct SceneExtras
+{
+    Lamps Lights;
+    std::shared_ptr<const Blocks> Parts;
+};
 struct GeometryPool;
 void destroyGeometry(GeometryPool*);
 int transferGeometry(GeometryPool*&,void*,int,World&,int,int,ClipBatch&,const SdfTileView*,bool,uint32_t,SdfTransfer*);
@@ -56,7 +65,8 @@ struct SdfSession
     std::map<std::pair<int,int>,uint16_t> BuiltTiles;
     bool SparseSources=false;
     Lamps Lights;
-    std::deque<Lamps> Past,Future;
+    std::shared_ptr<const Blocks> Building,InitialParts;
+    std::deque<SceneExtras> Past,Future;
     int Device;
     std::unique_ptr<TreePrefabs::Library> Library;
     std::vector<SdfTree> Trees;
@@ -740,6 +750,24 @@ static void addCove(SDFState& scene)
     form({-5.5f,48.9f,-329.1f},{2.75f,1.95f,2.55f},STONE,SDF_SUBTRACT_BLEND);
 }
 
+// Y is up here. Keep the millrace inside water page 1 (surface at 48.25 m).
+static SDFState watermillBanks()
+{
+    SDFState scene;
+    auto shape=[&](PrimitiveType type, Vec3 at, Vec3 half, OperationType op, uint8_t mat, Finish finish)
+    {
+        auto p=makeDefaultSDF(type,at,mat,op,.5f,finish);
+        p.id=int(scene.primitives.size())+1;
+        p.params[0]=half.x; p.params[1]=half.y; p.params[2]=half.z;
+        computePrimitiveAABB(p);
+        scene.primitives.push_back(p);
+    };
+    // Overlap the cut around its perimeter. Keep the blend below the 49 m house foundation.
+    shape(SDF_BOX,{-11,61,-323},{16,12.75f,12},SDF_SUBTRACT_BLEND,STONE,Finish::Bare);
+    shape(SDF_BOX,{-11,45,-323},{17,4,13},SDF_UNION_BLEND,DIRT,Finish::Grass);
+    return scene;
+}
+
 // A trailing section keeps old scene readers usable and shares the atomic rename.
 static Lamps readLighting(const std::filesystem::path& file,float& hour,bool& paused)
 {
@@ -794,6 +822,214 @@ static void restorePickSources(SdfSession& session, Vec3 origin, Vec3 direction)
     session.Invalidated.clear();
 }
 
+int SdfGetBlocks(SdfSession* session,const SdfBlock** blocks)
+{
+    if(!session || !blocks || !session->Building) return -1;
+    *blocks=session->Building->data();
+    return int(session->Building->size());
+}
+
+static constexpr int MaxParts=8192;
+static bool validPart(const SdfBlock& b)
+{
+    if(b.Form<MillForm::Legacy || b.Form>MillForm::Vacancy) return false;
+    if(b.IsPanelSlot() && (!b.IsPanelType() || b.Detail<0 || b.Detail>255 || b.First || b.Count)) return false;
+    if(b.Form==MillForm::Unit) { auto test=b; test.SelectForm(); if(test.Form!=b.Form) return false; }
+    if(b.Form==MillForm::House && MillSdf::Recipe(b).shapes.empty()) return false;
+    return b.Part>=MillPart::Wall && b.Part<MillPart::Count && b.Turn>=0 && b.Turn<4 &&
+        b.X>=-1000000 && b.X<=1000000 && b.Y>=-1000000 && b.Y<=1000000 && b.Z>=0 && b.Z<=128;
+}
+
+// Called on the game thread only while the serialized producer is idle.
+bool SdfTracePart(SdfSession* s,const float* eye,const float* dir,SdfPartHit* result)
+{
+    if(!s || !s->Building || !eye || !dir || !result) return false;
+    auto hit=s->Editor.land.pick({eye[0],eye[2],eye[1]},{dir[0],dir[2],dir[1]},96.f,false,true);
+    if(!hit.hit) return false;
+    *result={{hit.position.x,hit.position.z,hit.position.y},{hit.normal.x,hit.normal.z,hit.normal.y},-1};
+    result->Cell[0]=hit.cellX; result->Cell[1]=hit.cellZ; result->Cell[2]=hit.cellY;
+    int owner=hit.primId;
+    // A freshly exposed face belongs to the material just inside the surface.
+    if(hit.cutterId)
+    {
+        const auto p=hit.position-hit.normal*.04f;
+        float best=0;
+        owner=0;
+        for(const auto& prim:s->Editor.land.state.primitives)
+        {
+            const float d=evalSinglePrimitive(prim,make_float3(p.x,p.y,p.z),0);
+            if(prim.operation==SDF_SUBTRACT && d<0) { best=0; owner=0; }
+            if(prim.operation==SDF_UNION && d<best) { best=d; owner=prim.id; }
+        }
+    }
+    if(owner>0)
+        for(int i=0;i<int(s->Building->size());++i)
+        {
+            const auto& b=(*s->Building)[i];
+            if(owner>=b.First && owner-b.First<b.Count) { result->Index=i; break; }
+        }
+    return true;
+}
+
+static void outlinePrimitive(const SDFPrimitive& p,SdfPartLine* lines,int capacity,int& count)
+{
+    auto line=[&](float3 a,float3 b)
+    {
+        if(count>=capacity) return;
+        a=rotateVector(a,p.rotation)+p.position;
+        b=rotateVector(b,p.rotation)+p.position;
+        lines[count++]={{a.x,a.z,a.y},{b.x,b.z,b.y}};
+    };
+    const float* d=p.params;
+    if(p.type==SDF_STAIRS)
+    {
+        const int steps=int(sdfClampf(floorf(d[3]+.5f),1.f,128.f));
+        const float run=2*d[2]/steps,rise=2*d[1]*sdfClampf(d[4],.001f,1.f)/steps;
+        auto edge=[&](float y,float z,float y2,float z2)
+        {
+            for(float x:{-d[0],d[0]}) line(make_float3(x,y,z),make_float3(x,y2,z2));
+            line(make_float3(-d[0],y,z),make_float3(d[0],y,z));
+        };
+        edge(-d[1],d[2],-d[1],-d[2]);
+        edge(-d[1],-d[2],d[1],-d[2]);
+        for(int i=0;i<steps;++i)
+        {
+            float y=d[1]-rise*i,z=-d[2]+run*i;
+            edge(y,z,y,z+run);
+            edge(y,z+run,i==steps-1 ? -d[1] : y-rise,z+run);
+        }
+    }
+    else if(p.type==SDF_BOX)
+    {
+        float3 points[8];
+        for(int i=0;i<8;++i)
+        {
+            points[i]=make_float3((i&1?1:-1)*(d[0]+p.rounding),(i&2?1:-1)*(d[1]+p.rounding),
+                                 (i&4?1:-1)*(d[2]+p.rounding));
+            for(int m:{1,2,4}) if(i&m) line(points[i],points[i^m]);
+        }
+    }
+    else for(int i=0;i<24;++i)
+    {
+        auto point=[&](int j,int side)
+        {
+            float a=j*MillSdf::Pi/12,c=cosf(a),s=sinf(a);
+            if(p.type==SDF_CONE)
+            {
+                float r=side<0 ? d[0]*tanf(d[1]*MillSdf::Pi/180.f) : 0.f;
+                return make_float3(r*c,side*d[0]*.5f,r*s);
+            }
+            if(p.type==SDF_TORUS) return make_float3(c*(d[0]+side*d[1]),0,s*(d[0]+side*d[1]));
+            if(p.type==SDF_CYLINDER) return make_float3(c*d[1],side*d[0],s*d[1]);
+            return side<0 ? make_float3(d[0]*c,d[1]*s,0) : make_float3(d[0]*c,0,d[2]*s);
+        };
+        for(int side:{-1,1}) line(point(i,side),point(i+1,side));
+        if((p.type==SDF_CYLINDER || p.type==SDF_CONE) && !(i%6)) line(point(i,-1),point(i,1));
+    }
+}
+
+int SdfPartOutline(const SdfBlock* block,SdfPartLine* lines,int capacity)
+{
+    if(!block || !validPart(*block) || !lines) return 0;
+    int count=0;
+    for(const auto& p:MillSdf::Recipe(*block).shapes)
+        outlinePrimitive(p,lines,capacity,count);
+    return count;
+}
+
+// Like SdfTracePart, read the live ordered field only with the producer idle.
+int SdfPrimitiveOutline(SdfSession* session,int id,SdfPartLine* lines,int capacity,bool* cut)
+{
+    if(!session || !lines || !cut || capacity<=0) return 0;
+    const auto* p=session->Editor.land.findPrimitive(id);
+    if(!p) return 0;
+    *cut=p->operation==SDF_SUBTRACT || p->operation==SDF_SUBTRACT_BLEND;
+    int count=0;
+    outlinePrimitive(*p,lines,capacity,count);
+    return count;
+}
+
+static std::shared_ptr<Blocks> readParts(const std::filesystem::path& path,
+                                        const std::shared_ptr<const Blocks>& fallback)
+{
+    std::ifstream in(path);
+    std::string tag;
+    while(in>>tag && tag!="MILL_PARTS") {}
+    if(!in) return std::make_shared<Blocks>(*fallback);
+    int version,count;
+    if(!(in>>version>>count) || (version<1 || version>4) || count<0 || count>MaxParts)
+        throw std::runtime_error("Invalid building header");
+    auto blocks=std::make_shared<Blocks>(count);
+    std::set<std::array<int,7>> seen;
+    std::map<std::array<int,3>,int> layers;
+    std::set<std::array<int,3>> slots;
+    int previous=0;
+    for(auto& b:*blocks)
+    {
+        int id;
+        if(!(in>>id>>b.X>>b.Y>>b.Z>>b.Turn)) throw std::runtime_error("Incomplete building save");
+        b.Part=MillPart(id);
+        int form=0;
+        if(version>=3 && !(in>>form)) throw std::runtime_error("Missing block form");
+        b.Form=MillForm(form);
+        if(version>=4 && !(in>>b.Detail)) throw std::runtime_error("Missing panel detail");
+        if(b.IsPanelSlot() && (version<4 || !slots.insert({b.X,b.Y,b.Z}).second))
+            throw std::runtime_error("Invalid panel cell");
+        // A replacement can have the same pose as hidden trim below the cut.
+        int& layer=layers[{b.X,b.Y,b.Z}];
+        if(b.Form==MillForm::Hole) ++layer;
+        if(!validPart(b) || !seen.insert({id,b.X,b.Y,b.Z,b.Turn,form,layer}).second)
+            throw std::runtime_error("Invalid building part");
+        if(version>=2)
+        {
+            if(!(in>>b.First>>b.Count)) throw std::runtime_error("Incomplete SDF ownership");
+            if(b.IsPanelSlot() && b.First==0 && b.Count==0) continue;
+            if(b.IsPanelSlot() || b.First<=previous || b.First>INT_MAX-1024 ||
+               b.Count<=0 || b.Count>1024)
+                throw std::runtime_error("Invalid SDF ownership");
+            previous=b.First+b.Count-1;
+        }
+    }
+    if(version>=2)
+    {
+        // Validate before replacing live terrain or adding an undo entry.
+        SDFState saved;
+        if(!loadSDFState(saved,path)) throw std::runtime_error("Invalid SDF scene");
+        auto it=saved.primitives.begin();
+        for(const auto& b:*blocks)
+        {
+            while(it!=saved.primitives.end() && it->id<b.First) ++it;
+            // Only the authored house sections can contain both cuts and unions.
+            std::vector<SDFPrimitive> recipe;
+            if(b.Form==MillForm::House)
+            {
+                recipe=MillSdf::Recipe(b).shapes;
+                // Earlier house saves carry four separate walls and 21 window
+                // recesses. Their serialized primitives remain authoritative.
+                const auto solid=recipe.front();
+                // Legacy flights stored one union per tread. Retain their IDs
+                // and cell edits when loading the original serialized field.
+                if(b.Part==MillPart::Steps && b.Count==3) recipe.assign(3,solid);
+                if(b.Part==MillPart::Citadel && b.Count==int(recipe.size())+23)
+                    recipe.resize(b.Count,recipe.back());
+                if(b.Part==MillPart::Wall && b.Count==4)
+                    recipe.assign(4,solid);
+                if(b.Part==MillPart::Window && b.Count==105)
+                {
+                    recipe.assign(105,solid);
+                    for(int j=0;j<105;j+=5) recipe[j].operation=SDF_SUBTRACT;
+                }
+                if(int(recipe.size())!=b.Count) throw std::runtime_error("Incomplete house section");
+            }
+            for(int i=0;i<b.Count;++i,++it)
+                if(it==saved.primitives.end() || it->id!=b.First+i ||
+                   it->operation!=(recipe.empty() ? (b.Form==MillForm::Hole ? SDF_SUBTRACT : SDF_UNION) : recipe[i].operation))
+                    throw std::runtime_error("Missing SDF part primitive");
+        }
+    }
+    return blocks;
+}
+
 bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
 {
     if (!session || !request || !result) return false;
@@ -830,19 +1066,134 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
         result->Floor = std::floor(terrainHeight(16,-300));
         using A = SdfAction;
         const Lamps before=session->Lights;
+        const auto parts=session->Building;
         result->Hour=cmd.Hour;
         result->Paused=cmd.Paused;
         bool snapshot=false;
         switch (cmd.Action)
         {
+        case A::Watermill:
         case A::Workshop:
         {
             if (session->Device < 0) throw std::runtime_error("Adaptive terrain requires CUDA");
-            auto scene = createShowcaseScene(result->Floor);
-            if (session->Library) addCove(scene);
+            const bool mill=cmd.Action==A::Watermill;
+            land.refineParams=RefinementParams{};
+            if(mill)
+            {
+                // Keep the 20 cm coarse grid for incremental reuse. Refine
+                // further at timber bevels and split sharp shading earlier.
+                auto& detail=land.refineParams;
+                detail.errorThreshold=.0055f;
+                detail.minEdgeLength=.0175f;
+                detail.maxRounds=9;
+                detail.creaseAngleDeg=18.f;
+                detail.relaxStrength=.08f;
+                detail.maxTrisBudget=280000;
+            }
+            auto scene = mill ? watermillBanks() : createShowcaseScene(result->Floor);
+            if(mill)
+            {
+                if(cmd.InitialCount<0 || cmd.InitialCount>MaxParts || (cmd.InitialCount && !cmd.InitialBlocks))
+                    throw std::runtime_error("Invalid building plan");
+                auto plan=std::make_shared<Blocks>();
+                if(cmd.InitialCount) plan->assign(cmd.InitialBlocks,cmd.InitialBlocks+cmd.InitialCount);
+                for(const auto& b:*plan) if(!validPart(b)) throw std::runtime_error("Invalid block anchor");
+                session->InitialParts=std::make_shared<Blocks>(*plan);
+                MillSdf::assemble(scene,*plan);
+                session->Building=plan;
+            }
+            if (!mill && session->Library) addCove(scene);
             scene.treeLayout = session->Library ? TreeLayout::PrefabsV1 : TreeLayout::Procedural;
             land.setState(std::move(scene));
-            editor.notice = "Hillside workshop";
+            editor.notice = mill ? "Watermill" : "Hillside workshop";
+            break;
+        }
+        case A::MinePart: case A::PlacePart:
+        {
+            if(!parts || !validPart(cmd.Block)) throw std::runtime_error("Invalid building part");
+            if(cmd.Action==A::PlacePart && cmd.Block.Form==MillForm::House)
+                throw std::runtime_error("House sections belong to the initial plan");
+            auto next=std::make_shared<Blocks>(*parts);
+            auto b=cmd.Block;
+            const bool mine=cmd.Action==A::MinePart;
+            if(b.IsPanelSlot())
+            {
+                auto slot=std::find_if(next->begin(),next->end(),[&](const auto& other){
+                    return other.IsPanelSlot() && other.SameCell(b);
+                });
+                if(b.Form!=MillForm::Panel || (mine && (slot==next->end() || !(*slot==b))) ||
+                   (!mine && (!MillCanPlace(next->data(),int(next->size()),b) || b.Form!=MillForm::Panel)))
+                    throw std::runtime_error("Invalid panel edit");
+                if(mine) slot->Form=MillForm::Vacancy;
+                else if(slot!=next->end()) *slot=b;
+                else
+                {
+                    if(next->size()>=MaxParts) throw std::runtime_error("Building limit reached");
+                    next->push_back(b);
+                }
+                editor.pushUndoSnapshot();
+                session->Building=next;
+                snapshot=true;
+                editor.notice=mine ? "Panel mined" : "Panel placed";
+                break;
+            }
+            if(mine)
+            {
+                const auto owner=std::find_if(next->begin(),next->end(),[&](const auto& part){
+                    return part.First==b.First && part.Part==b.Part && part.Form!=MillForm::Hole;
+                });
+                if(owner==next->end()) throw std::runtime_error("Missing block owner");
+                // A standalone unit is wholly contained by its cell. Remove the
+                // actual primitives, keeping no subtractor in the scene. Older
+                // overlapping plans still need the shared-cell carve below.
+                if(owner->Form==MillForm::Unit && owner->SameCell(b) &&
+                   std::none_of(next->begin(),next->end(),[&](const auto& other){
+                       return &other!=&*owner && (other.Form!=MillForm::Unit || other.SameCell(b));
+                   }))
+                {
+                    editor.pushUndoSnapshot();
+                    for(int i=0;i<owner->Count;++i) land.removePrimitive(owner->First+i);
+                    next->erase(owner);
+                    session->Building=next;
+                    snapshot=true;
+                    editor.notice="Block mined";
+                    break;
+                }
+                b.Form=MillForm::Hole;
+            }
+            else if(!MillCanPlace(next->data(),int(next->size()),b))
+                throw std::runtime_error("Block space occupied");
+            auto hole=next->end();
+            for(auto it=next->begin();it!=next->end();++it)
+                if(it->Form==MillForm::Hole && it->SameCell(b)) hole=it;
+            const bool masked=hole!=next->end() && b.Form==MillForm::Hole;
+            if(masked && mine && b.First<=hole->First) throw std::runtime_error("Cell already empty");
+            // A later assembly may span an old opening. Cut its cell separately
+            // so restoring it leaves the underlying opening intact.
+            if(masked && (!mine || cmd.Block.Form==MillForm::Unit))
+            {
+                auto remove=mine ? std::find_if(hole+1,next->end(),[&](const auto& part){
+                    return part.Form==MillForm::Unit && part.SameCell(b) && part.First==b.First;
+                }) : hole;
+                if(remove==next->end()) throw std::runtime_error("Cell already empty");
+                editor.pushUndoSnapshot();
+                for(int i=0;i<remove->Count;++i) land.removePrimitive(remove->First+i);
+                next->erase(remove);
+            }
+            else
+            {
+                if(next->size()>=MaxParts) throw std::runtime_error("Building limit reached");
+                MillSdf::Recipe recipe(b);
+                b.First=MillSdf::nextId(land.state);
+                b.Count=int(recipe.shapes.size());
+                next->push_back(b);
+                editor.pushUndoSnapshot();
+                int id=b.First;
+                for(auto& p:recipe.shapes) { p.id=id++; land.updatePrimitive(p); }
+            }
+            editor.notice=mine ? "Cell mined" : "Block placed";
+            session->Building=next;
+            snapshot=true;
             break;
         }
         case A::Save:
@@ -862,20 +1213,41 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
                 out<<std::setprecision(9)<<"\nLIGHTING 1 "<<cmd.Hour<<" "<<cmd.Paused<<" "<<before.size()<<"\n";
                 for (auto& l:before)
                     out<<l.X<<" "<<l.Y<<" "<<l.Z<<" "<<l.Nx<<" "<<l.Ny<<" "<<l.Nz<<"\n";
+                if(parts)
+                {
+                    out<<"MILL_PARTS 4 "<<parts->size()<<"\n";
+                    for(const auto& b:*parts)
+                        out<<int(b.Part)<<" "<<b.X<<" "<<b.Y<<" "<<b.Z<<" "<<b.Turn<<" "<<int(b.Form)<<" "<<b.Detail<<" "<<b.First<<" "<<b.Count<<"\n";
+                }
                 out.close();
                 if (!out) throw std::runtime_error("Lighting write failed");
             }
             if (readLighting(temp,result->Hour,result->Paused).size()!=before.size())
                 throw std::runtime_error("Lighting verification failed");
+            if(parts && *readParts(temp,session->InitialParts)!=*parts)
+                throw std::runtime_error("Building verification failed");
             std::filesystem::rename(temp,target);
-            editor.notice = "Workshop saved";
+            editor.notice = parts ? "Watermill saved" : "Workshop saved";
             break;
         }
         case A::Load:
         {
             if (!cmd.File) throw std::runtime_error("Missing save path");
             auto lights=readLighting(cmd.File,result->Hour,result->Paused);
+            auto loaded=parts ? readParts(cmd.File,session->InitialParts) : nullptr;
             replayHistory(editor,cmd.Action,cmd.File);
+            if(parts)
+            {
+                if(std::any_of(loaded->begin(),loaded->end(),[](const auto& b){return !b.IsPanelSlot() && !b.Count;}))
+                {
+                    // Upgrade terrain-only and instance-era saves in memory.
+                    auto scene=land.state;
+                    MillSdf::assemble(scene,*loaded);
+                    land.setState(std::move(scene));
+                }
+                session->Building=loaded;
+                editor.notice="Watermill loaded";
+            }
             session->Lights=std::move(lights);
             snapshot=true;
             break;
@@ -885,7 +1257,13 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
             auto& src=cmd.Action==A::Undo ? session->Past : session->Future;
             auto& dst=cmd.Action==A::Undo ? session->Future : session->Past;
             replayHistory(editor,cmd.Action,cmd.File);
-            if (!src.empty()) { dst.push_back(before); session->Lights=std::move(src.back()); src.pop_back(); }
+            if (!src.empty())
+            {
+                dst.push_back({before,parts});
+                session->Lights=std::move(src.back().Lights);
+                session->Building=std::move(src.back().Parts);
+                src.pop_back();
+            }
             break;
         }
         default:
@@ -989,7 +1367,7 @@ bool SdfEdit(SdfSession* session, const SdfCommand* request, SdfResult* result)
         if (snapshot)
         {
             // These actions each push one SDFEditor snapshot, including torch-only edits.
-            session->Past.push_back(before);
+            session->Past.push_back({before,parts});
             if (session->Past.size()>64) session->Past.pop_front();
             session->Future.clear();
             auto& lights=session->Lights;

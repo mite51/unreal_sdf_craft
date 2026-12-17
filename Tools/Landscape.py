@@ -90,6 +90,8 @@ def build(name,solid=False,prefab=False):
     cards=(root/"Tools/Cards.hlsl").read_text()
     field=(root/"Tools/Light.hlsl").read_text()
     surface=(root/"Tools/Surfaces.hlsl").read_text()
+    if name=="M_MillTerrain":
+        surface="#define SDF_MILL 1\n"+surface+"\n#undef SDF_MILL\n"
     lighting_inputs=["Pos","Norm","Layers","LightMap","FieldEnabled"]
     if solid:
         # Sample the light atlas once and feed all three material outputs.
@@ -131,7 +133,9 @@ def build(name,solid=False,prefab=False):
         raise RuntimeError("Cannot save "+path)
     u.log("Landscape material built "+path)
 
-if not variants_only:
-    build("M_Landscape")
-build("M_SolidTerrain",solid=True)
-build("M_TreePrefab",prefab=True)
+if "-SdfMillOnly" not in u.SystemLibrary.get_command_line():
+    if not variants_only:
+        build("M_Landscape")
+    build("M_SolidTerrain",solid=True)
+    build("M_TreePrefab",prefab=True)
+build("M_MillTerrain",solid=True)

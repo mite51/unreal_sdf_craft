@@ -49,12 +49,28 @@ set(world_generator "${CMAKE_CURRENT_SOURCE_DIR}/GenerateWorld.py")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${world_generator}")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${world_generator}" "${world_source}"
     "${CMAKE_CURRENT_BINARY_DIR}/RuntimeWorld.cpp" COMMAND_ERROR_IS_FATAL ANY)
-target_sources(SdfCuda PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/RuntimeWorld.cpp" "${CMAKE_CURRENT_BINARY_DIR}/RuntimeTreeCache.cpp" $<TARGET_OBJECTS:WorldCore> $<TARGET_OBJECTS:Adaptive>)
+target_sources(SdfCuda PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/RuntimeWorld.cpp" "${CMAKE_CURRENT_BINARY_DIR}/RuntimeTreeCache.cpp" $<TARGET_OBJECTS:WorldCore>)
 target_include_directories(SdfCuda PRIVATE Reference/src/trees "${CMAKE_CURRENT_BINARY_DIR}")
 set_target_properties(SdfCuda PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE
     "${CMAKE_CURRENT_SOURCE_DIR}/../Plugins/SdfTerrain/Binaries/Win64")
 include(CTest)
 add_subdirectory(Reference)
+# Header-relative includes must resolve the same extended primitive definitions
+# for editing, picking, mesh extraction, polishing, refinement and export.
+set(runtime "${CMAKE_CURRENT_BINARY_DIR}/Reference/Runtime")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/Reference/src/sdf/SDFTypes.cuh")
+foreach(file sdf_editor.cpp sdf_editor.h sdf_scenes.cpp sdf_scenes.h sdf_world.h
+             terrain_mesh.h mesh/AdaptiveMesh.cuh mesh/ChunkSDFEngine.h mesh/FlexiPolish.cu)
+    configure_file("Reference/src/${file}" "${runtime}/${file}" COPYONLY)
+endforeach()
+target_sources(SdfCuda PRIVATE "${runtime}/sdf_editor.cpp" "${runtime}/sdf_scenes.cpp" "${runtime}/mesh/FlexiPolish.cu")
+foreach(target SdfCuda RuntimeRefine)
+    target_include_directories(${target} BEFORE PRIVATE "${runtime}" "${runtime}/mesh")
+endforeach()
+if(BUILD_TESTING)
+    target_include_directories(RefineShapeTests BEFORE PRIVATE "${runtime}/mesh")
+endif()
 # Runtime CPU generation, CUDA source jobs and the resident column kernel
 # share terrain rules. Leave the imported reference and its tests untouched.
 set(runtime_terrain "${CMAKE_CURRENT_SOURCE_DIR}/GenerateTerrain.py")

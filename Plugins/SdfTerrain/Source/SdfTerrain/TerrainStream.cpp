@@ -8,6 +8,7 @@
 #include "Engine/Texture2D.h"
 #include "Forest.h"
 #include "HillsideLight.h"
+#include "Watermill.h"
 #include "RenderCommandFence.h"
 #include "DynamicRHI.h"
 #include "RHIStats.h"
@@ -49,6 +50,8 @@ TAutoConsoleVariable<int32> GenerationRadius(TEXT("sdf.GenerationRadius"),1,
     TEXT("View and generation radius in 64m tiles (0-20). Ordinary play only."));
 TAutoConsoleVariable<int32> DetailRadius(TEXT("sdf.DetailRadius"),8,
     TEXT("Full-detail terrain radius in tiles (8-20). Limited by sdf.GenerationRadius."));
+static const auto& MillView=SdfViews::HillViews[0];
+
 struct FNativeWorld
 {
     FForestWorker Forest;
@@ -56,6 +59,9 @@ struct FNativeWorld
     bool Baseline=false;
     decltype(&SdfVisibleChunks) Visible=nullptr;
     bool Prefabs=false;
+    bool Mill=false;
+    TArray<SdfBlock> InitialBlocks;
+    decltype(&SdfGetBlocks) GetBlocks=nullptr;
     decltype(&SdfCatalog) Catalog=nullptr;
     decltype(&SdfForestRegion) Populate=nullptr;
     bool Play = false, Initialized = false;
@@ -88,6 +94,7 @@ struct FNativeWorld
         Build = reinterpret_cast<decltype(Build)>(FPlatformProcess::GetDllExport(Library, TEXT("SdfBuild")));
         Destroy = reinterpret_cast<decltype(Destroy)>(FPlatformProcess::GetDllExport(Library, TEXT("SdfDestroy")));
         Edit = reinterpret_cast<decltype(Edit)>(FPlatformProcess::GetDllExport(Library, TEXT("SdfEdit")));
+        GetBlocks=reinterpret_cast<decltype(GetBlocks)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfGetBlocks")));
         SetWindow=reinterpret_cast<decltype(SetWindow)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfSetStreamWindow")));
         Horizon=reinterpret_cast<decltype(Horizon)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfBuildHorizon")));
         Visible=reinterpret_cast<decltype(Visible)>(FPlatformProcess::GetDllExport(Library,TEXT("SdfVisibleChunks")));
@@ -378,7 +385,9 @@ TSharedPtr<FTile> MakeTile(TSharedPtr<FNativeWorld> Native, FIntPoint Key, uint1
         }
         SdfCommand Cmd{};
         SdfResult Result{};
-        Cmd.Action = SdfAction::Workshop;
+        Cmd.Action = Native->Mill ? SdfAction::Watermill : SdfAction::Workshop;
+        Cmd.InitialBlocks=Native->InitialBlocks.GetData();
+        Cmd.InitialCount=Native->InitialBlocks.Num();
         Native->Initialized = true;
         if (!Native->Baseline && !Native->Edit(Native->Session,&Cmd,&Result))
             UE_LOG(LogTemp, Warning, TEXT("%s"), UTF8_TO_TCHAR(Result.Message));
@@ -510,8 +519,15 @@ struct FChunkGroup
     TArray<FTreeSite> Trees;
     USdfTileComponent* Mesh[16]{};
 };
+static bool TestSceneRequested()
+{
+    return FParse::Param(FCommandLine::Get(),TEXT("SdfTestScene")) ||
+           FParse::Param(FCommandLine::Get(),TEXT("SdfWatermill"));
+}
+
 void SdfTerrain::StartLaunchTile(void* Handle,TSharedFuture<int32> Prepared)
 {
+    if (TestSceneRequested()) return;
     if (GIsEditor || IsRunningCommandlet() || FParse::Param(FCommandLine::Get(),TEXT("SdfNoPrefetch"))) return;
     auto Native=MakeShared<FNativeWorld>(Handle,MoveTemp(Prepared));
     if(!Native->Create || !Native->Parts || !Native->Edit || !Native->Build ||
@@ -553,6 +569,7 @@ using FCompletedTiles=TArray<TSharedPtr<FTile>,TInlineAllocator<2>>;
 struct FEditBatch
 {
     SdfResult Result{};
+    TOptional<TArray<SdfBlock>> Blocks;
     TArray<FRebuild> Dirty;
     FCompletedTiles Tiles;
     double OverlapMs=0;
@@ -579,6 +596,17 @@ FEditBatch RunEdit(const TSharedPtr<FNativeWorld>& Native,SdfCommand Cmd,const F
         auto& Result=Base ? Probe : Batch.Result;
         if(!Native->Edit(Native->Session,&Cmd,&Result) ||
            Cmd.Action==SdfAction::PreviewCut || Cmd.Action==SdfAction::PreviewAdd) return Batch;
+        if (!Base && Native->Mill && (Cmd.Action==SdfAction::PlacePart || Cmd.Action==SdfAction::MinePart ||
+            Cmd.Action==SdfAction::Load || Cmd.Action==SdfAction::Undo || Cmd.Action==SdfAction::Redo))
+        {
+            const SdfBlock* Blocks=nullptr;
+            const int Count=Native->GetBlocks(Native->Session,&Blocks);
+            if (Count>=0)
+            {
+                Batch.Blocks.Emplace();
+                if (Count) Batch.Blocks->Append(Blocks,Count);
+            }
+        }
         for(int I=0;I<Cmd.TileCount;++I)
             if(Result.Chunks[I])
             {
@@ -626,6 +654,7 @@ FEditBatch RunEdit(const TSharedPtr<FNativeWorld>& Native,SdfCommand Cmd,const F
 
 struct FStreamState
 {
+    FWatermill Mill;
     FHillsideLight Lighting;
     FForestScene Forest;
     double Arrival=0;
@@ -1088,10 +1117,15 @@ void UTerrainStream::Tick(float DeltaSeconds)
         {
             Interactive = State->Native->Play = true;
             State->Native->Prefabs=!FParse::Param(FCommandLine::Get(),TEXT("SdfProcedural"));
+            const FString Level=UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+            State->Native->Mill=State->Native->Prefabs &&
+                (Level==TEXT("/Game/Maps/test_scene") ||
+                 (Level!=TEXT("/Game/Maps/Workshop") && TestSceneRequested()));
             // Procedural chunks contain both surfaces in the same index buffer.
             // In prefab worlds only the tree batches need an opacity mask.
             const bool Split=State->Native->Prefabs && !FParse::Param(FCommandLine::Get(),TEXT("SdfSharedMaterial"));
-            auto* Landscape=LoadObject<UMaterialInterface>(nullptr,Split ?
+            auto* Landscape=LoadObject<UMaterialInterface>(nullptr,Split && State->Native->Mill ?
+                TEXT("/Game/Terrain/M_MillTerrain.M_MillTerrain") : Split ?
                 TEXT("/Game/Terrain/M_SolidTerrain.M_SolidTerrain") : TEXT("/Game/Terrain/M_Landscape.M_Landscape"));
             if (!Landscape) { State->Failed=true; return; }
             Material=UMaterialInstanceDynamic::Create(Landscape,this);
@@ -1107,7 +1141,10 @@ void UTerrainStream::Tick(float DeltaSeconds)
             if (World->WorldType==EWorldType::Game && GEngine &&
                 FParse::Value(FCommandLine::Get(),TEXT("SdfMaxFPS="),FrameLimit) && FrameLimit>0)
                 GEngine->SetMaxFPS(float(FrameLimit));
-            SdfViews::Apply(PC,0);
+            UE_LOG(LogTemp,Display,TEXT("SDF level %s, scene %s"),*Level,
+                State->Native->Mill ? TEXT("test_scene") : TEXT("Workshop"));
+            if (State->Native->Mill) SdfViews::Apply(PC,MillView);
+            else SdfViews::Apply(PC,0);
             FParse::Value(FCommandLine::Get(),TEXT("SdfViews="),State->Views);
             if (FParse::Value(FCommandLine::Get(),TEXT("SdfArrival="),State->ArrivalDir) && !State->ArrivalDir.IsEmpty())
             {
@@ -1166,6 +1203,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
             const FString Dir = State->WaterProbe ? State->Views : !State->LightTest.IsEmpty()?State->LightTest:State->Test.IsEmpty() ? FPaths::ProjectSavedDir()/TEXT("SaveGames/Hillside") : State->Test;
             IFileManager::Get().MakeDirectory(*Dir,true);
             State->Save = FPaths::ConvertRelativePathToFull(Dir/(State->Native->Prefabs ? TEXT("forest-v4.sdf") : TEXT("world-v3.sdf")));
+            if (State->Native->Mill) State->Save=FPaths::ConvertRelativePathToFull(Dir/TEXT("hill-castle-v2.sdf"));
         }
         const bool Motion=FParse::Param(FCommandLine::Get(),TEXT("SdfMotion"));
         const bool Match=Motion && FParse::Param(FCommandLine::Get(),TEXT("SdfMatch"));
@@ -1262,7 +1300,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
         {
             const auto& N=*LaunchTile->Native;
             if (N.Play==Interactive && N.Prefabs==State->Native->Prefabs && N.Baseline==State->Native->Baseline &&
-                N.Lumen==State->Native->Lumen)
+                N.Lumen==State->Native->Lumen && N.Mill==State->Native->Mill)
             {
                 State->Native=MoveTemp(LaunchTile->Native);
                 State->Pending=MoveTemp(LaunchTile->Job);
@@ -1273,6 +1311,23 @@ void UTerrainStream::Tick(float DeltaSeconds)
             else SdfTerrain::DrainLaunchTile();
         }
         Root = World->SpawnActor<AActor>();
+        if (State->Native->Mill)
+        {
+            auto& Kit=State->Mill;
+            Kit.Trace=reinterpret_cast<decltype(Kit.Trace)>(FPlatformProcess::GetDllExport(State->Native->Library,TEXT("SdfTracePart")));
+            Kit.Outline=reinterpret_cast<decltype(Kit.Outline)>(FPlatformProcess::GetDllExport(State->Native->Library,TEXT("SdfPartOutline")));
+            Kit.PrimitiveOutline=reinterpret_cast<decltype(Kit.PrimitiveOutline)>(FPlatformProcess::GetDllExport(State->Native->Library,TEXT("SdfPrimitiveOutline")));
+            if (!State->Native->GetBlocks || !Kit.Trace || !Kit.Outline || !Kit.PrimitiveOutline)
+            {
+                UE_LOG(LogTemp,Error,TEXT("Rebuild SdfCuda for editable building parts"));
+                State->Failed=true;
+                return;
+            }
+            HasBuildingKit=true;
+            Kit.GetBlocks=State->Native->GetBlocks;
+            State->Native->InitialBlocks=Kit.Create(Root);
+            Kit.RefreshPanels(Root,State->Native->InitialBlocks);
+        }
         if (State->Native->Prefabs && !State->Native->Baseline)
         {
             FParse::Value(FCommandLine::Get(),TEXT("SdfWater="),State->WaterIndex);
@@ -1308,6 +1363,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
         {
             auto& L=State->Lighting;
             L.Start(Root,CastChecked<UMaterialInstanceDynamic>(Material),Sun,Sky);
+            if (State->Native->Mill) L.Hour=8.5f;
             L.Paused=!State->LightTest.IsEmpty() || !State->Views.IsEmpty() || !State->Test.IsEmpty() || FParse::Param(FCommandLine::Get(),TEXT("SdfFreeze"));
             FParse::Value(FCommandLine::Get(),TEXT("SdfHour="),L.Hour);
             L.Hour=FMath::Clamp(L.Hour,0.f,23.999f);
@@ -1564,23 +1620,72 @@ void UTerrainStream::Tick(float DeltaSeconds)
             if (Press(EKeys::Two)) Tool=1;
             if (Press(EKeys::Three)) Tool=2;
             if (Press(EKeys::Four)) Tool=3;
+            if (HasBuildingKit)
+            {
+                auto& Mill=S.Mill;
+                if (Press(EKeys::Six)) Tool=5;
+                if (Press(EKeys::J)) ShowShapes=!ShowShapes;
+                if (ShowShapes)
+                {
+                    const int Step=int(Press(EKeys::Period))-int(Press(EKeys::Comma));
+                    if (Step) { Mill.Section+=Step; Mill.ShapesDirty=true; }
+                    if (Press(EKeys::U)) ShapeFilter=(ShapeFilter+1)%3;
+                    if (Ready()) Mill.Inspect(S.Native->Session,*this);
+                }
+                if (Tool==5)
+                {
+                    if (Press(EKeys::MouseScrollUp)) Mill.Select(1);
+                    if (Press(EKeys::MouseScrollDown)) Mill.Select(-1);
+                    if (Press(EKeys::R)) Mill.Selected.Turn=(Mill.Selected.Turn+1)%4;
+                    if (Press(EKeys::X))
+                    {
+                        auto& Part=Mill.Selected;
+                        switch (Part.Part)
+                        {
+                        case MillPart::Entry: Part.Detail=(Part.Detail+1)%4; break;
+                        case MillPart::Steps: Part.Detail=(Part.Detail&2) ? 0 : 2; break;
+                        case MillPart::Deck:
+                        case MillPart::StairFlight:
+                        case MillPart::Masonry: Part.Detail^=1; break;
+                        case MillPart::Partition:
+                        case MillPart::Standard:
+                        case MillPart::Beam:
+                        case MillPart::Window:
+                        case MillPart::Wall: Part.Detail=(Part.Detail+1)%3; break;
+                        case MillPart::Post: Part.Detail^=4; break;
+                        case MillPart::Gable: Part.Detail=(Part.Detail+1)%8; break;
+                        default: break;
+                        }
+                    }
+                    if (Press(EKeys::PageUp)) ++Mill.Lift;
+                    if (Press(EKeys::PageDown)) --Mill.Lift;
+                }
+                Mill.Aim(PC,Ready() ? S.Native->Session : nullptr,Tool==5,PartHint,PartLines);
+                if (Press(EKeys::MiddleMouseButton) && Mill.Aimed)
+                {
+                    Mill.Selected=*Mill.Aimed;
+                    Mill.Lift=0;
+                    Tool=5;
+                    Mill.Aim(PC,S.Native->Session,true,PartHint,PartLines);
+                }
+            }
             A Action = A::Pick;
             if (Press(EKeys::F5)) Action=A::Save;
             else if (Press(EKeys::F9)) Action=A::Load;
-            else if (Press(EKeys::R)) Action=A::Rotate;
-            else if (Press(EKeys::G)) Action=A::Tilt;
-            else if (Press(EKeys::PageUp)) Action=A::Raise;
-            else if (Press(EKeys::PageDown)) Action=A::Lower;
-            else if (Press(EKeys::Up)) Action=A::Grow;
-            else if (Press(EKeys::Down)) Action=A::Shrink;
+            else if (Tool!=5 && Press(EKeys::R)) Action=A::Rotate;
+            else if (Tool!=5 && Press(EKeys::G)) Action=A::Tilt;
+            else if (Tool!=5 && Press(EKeys::PageUp)) Action=A::Raise;
+            else if (Tool!=5 && Press(EKeys::PageDown)) Action=A::Lower;
+            else if (Tool!=5 && Press(EKeys::Up)) Action=A::Grow;
+            else if (Tool!=5 && Press(EKeys::Down)) Action=A::Shrink;
             else if (Press(EKeys::Z)) Action=A::Undo;
             else if (Press(EKeys::Y)) Action=A::Redo;
             else if (Press(EKeys::RightMouseButton)) Action=A::Place;
-            else if (Press(EKeys::LeftMouseButton) || (Tool==0 && PC->IsInputKeyDown(EKeys::LeftMouseButton)
+            else if (Press(EKeys::LeftMouseButton) || (Tool==0 && !(HasBuildingKit && S.Mill.Aimed) && PC->IsInputKeyDown(EKeys::LeftMouseButton)
                 && !S.EditStart && S.Commands.IsEmpty() && !S.Editing.IsValid() && !S.Pending.IsValid()
                 && S.Staged.IsEmpty() && World->GetTimeSeconds()>=S.NextMine))
             {
-                constexpr A Tools[] = {A::Mine,A::Cut,A::Add,A::Paint,A::Torch};
+                constexpr A Tools[] = {A::Mine,A::Cut,A::Add,A::Paint,A::Torch,A::Mine};
                 Action=Tools[Tool];
                 S.NextMine=World->GetTimeSeconds()+.15;
             }
@@ -1595,10 +1700,13 @@ void UTerrainStream::Tick(float DeltaSeconds)
                 FRotator R;
                 PC->GetPlayerViewPoint(P,R);
                 const FVector D=R.Vector();
-                S.Commands.Add(SdfCommand{Action,{float(P.X/100),float(P.Z/100),float(P.Y/100)},
-                    {float(D.X),float(D.Z),float(D.Y)},nullptr,0,{},{}});
+                SdfCommand Cmd{Action,{float(P.X/100),float(P.Z/100),float(P.Y/100)},
+                    {float(D.X),float(D.Z),float(D.Y)},nullptr,0,{},{}};
+                const bool History=Action==A::Save || Action==A::Load || Action==A::Undo || Action==A::Redo;
+                if (!HasBuildingKit || History || (Ready() && S.Mill.Intercept(Cmd,Tool==5,Status))) S.Commands.Add(Cmd);
             }
         }
+        else if (HasBuildingKit) PartLines.Reset();
     }
     if(S.Audit)
     {
@@ -1764,7 +1872,13 @@ void UTerrainStream::Tick(float DeltaSeconds)
         if (!S.Editing.IsReady()) return;
         TRACE_CPUPROFILER_EVENT_SCOPE(Sdf_EditPickup);
         auto Batch=S.Editing.Get();
+        S.Mill.ShapesDirty=true;
         const auto& Result=Batch.Result;
+        if (Batch.Blocks)
+        {
+            S.Mill.Blocks=MoveTemp(*Batch.Blocks);
+            S.Mill.RefreshPanels(Root,S.Mill.Blocks);
+        }
         if(S.Route && !Result.Valid)
         {
             FFileHelper::SaveStringToFile(FString::Printf(TEXT("Step %d %s"),S.Step,UTF8_TO_TCHAR(Result.Message)),*(S.Test/TEXT("failure.txt")));
@@ -2088,7 +2202,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
             if (++Committed==1)
             {
                 S.PendingAtPublish=S.PendingPSOs();
-                Status=TEXT("Hillside");
+                Status=HasBuildingKit ? TEXT("test_scene   6 Build   Middle click picks a part") : TEXT("Hillside");
                 FirstTileMs=(FPlatformTime::Seconds()-S.Start)*1000.;
             }
         }
@@ -2267,6 +2381,121 @@ void UTerrainStream::Tick(float DeltaSeconds)
         S.CaptureWater(PC,DeltaSeconds);
     else if (Ready() && !S.Views.IsEmpty() && !FScreenshotRequest::IsScreenshotRequested())
     {
+        if (S.Native->Mill)
+        {
+            // Exercise native SDF picks and serialized edits in an isolated capture directory.
+            if (FParse::Param(FCommandLine::Get(),TEXT("SdfPartProbe")) && S.Step<16)
+            {
+                if (S.Step==15 && !S.Settle)
+                    SdfViews::Apply(PC,{TEXT("Joinery"),{-1.5,-322.7,52.3},{-4.25,-326.4,52.2}});
+                if (S.Step==10 && !S.Settle)
+                    SdfViews::Apply(PC,{TEXT("Glass"),{-10.7,-321,51.7},{-10.7,-325,51.7}});
+                if (S.Step==14 && !S.Settle)
+                    SdfViews::Apply(PC,{TEXT("Eaves"),{-1.2,-319.5,57.7},{-6,-324,56.65}});
+                if (++S.Settle<((S.Step==2 || S.Step==9 || S.Step==10 || S.Step>=12) ? 45 : 5)) return;
+                S.Settle=0;
+                auto& Mill=S.Mill;
+                if (S.Step==0)
+                {
+                    S.Save=FPaths::ConvertRelativePathToFull(S.Views/TEXT("parts-test.sdf"));
+                    SdfViews::Apply(PC,{TEXT("Entry"),{-7.5,-319,51.2},{-7.5,-325,51.2}});
+                    ++S.Step;
+                    return;
+                }
+                if (S.Step==15)
+                {
+                    FScreenshotRequest::RequestScreenshot(S.Views/TEXT("Joinery.png"),false,false);
+                    ++S.Step;
+                    return;
+                }
+                if (S.Step==14)
+                {
+                    FScreenshotRequest::RequestScreenshot(S.Views/TEXT("Eaves.png"),false,false);
+                    ++S.Step;
+                    return;
+                }
+                Mill.Aim(PC,S.Native->Session,true,PartHint,PartLines);
+                const bool Window=S.Step>=10;
+                const SdfBlock Cell=Window ? SdfBlock{MillPart::Window,-11,-325,51,0,0,0,MillForm::Panel}
+                    : SdfBlock{MillPart::Entry,-8,-325,51,0,0,0,MillForm::Panel,3};
+                const bool Present=Mill.Aimed && *Mill.Aimed==Cell;
+                const bool Expected=S.Step!=2 && S.Step!=3 && S.Step!=5 && S.Step!=7 && S.Step!=11;
+                if (Present!=Expected || Mill.Blocks.Contains(Cell)!=Expected ||
+                    (!Expected && (!Mill.CanPlace || !(Mill.Target==Cell))))
+                {
+                    UE_LOG(LogTemp,Error,TEXT("Part probe step %d failed: hit %d, expected entry %d, %s, %s"),
+                        S.Step,Mill.Aimed ? int(Mill.Aimed->Part) : -1,int(Expected),*PartHint,*Status);
+                    FPlatformMisc::RequestExitWithStatus(false,1);
+                    return;
+                }
+                if (S.Step==13)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("test_scene part probe passed"));
+                    PartLines.Reset();
+                }
+                else
+                {
+                    constexpr A Sequence[]={A::Pick,A::Mine,A::Save,A::Place,A::Undo,A::Redo,A::Load,A::Undo,A::Save,A::Save,A::Mine,A::Place,A::Undo};
+                    if (S.Step==2 || S.Step==9 || S.Step==10 || S.Step==11)
+                        FScreenshotRequest::RequestScreenshot(S.Views/(S.Step==2 ? TEXT("Mined.png") : S.Step==9 ? TEXT("Entry.png") : S.Step==10 ? TEXT("Glass.png") : TEXT("WindowMined.png")),false,false);
+                    if(S.Step==9 || S.Step==12) { ++S.Step; return; }
+                    SdfCommand Cmd{Sequence[S.Step],{-7.5f,51.2f,-319},{0,0,-1}};
+                    if (!Mill.Intercept(Cmd,true,Status)) { FPlatformMisc::RequestExitWithStatus(false,1); return; }
+                    S.Commands.Add(Cmd);
+                }
+                ++S.Step;
+                return;
+            }
+            if (S.Step>=16 && FParse::Param(FCommandLine::Get(),TEXT("SdfPartProbe")))
+            {
+                static const SdfViews::FView Tour[]={
+                    SdfViews::HillViews[2],SdfViews::HillViews[4],
+                    {TEXT("Room"),{-7.4,-327.5,54.45},{-6,-324.5,54.35}},
+                    SdfViews::HillViews[1],SdfViews::HillViews[3],
+                    {TEXT("PorchSteps"),{-5.3,-320.5,50.8},{-8,-323.25,49.6}},
+                    {TEXT("GateSteps"),{1.25,-341,55.4},{-2.5,-346.8,54.1}},
+                    {TEXT("KeepHall"),{-1,-358.6,58.6},{-3,-362,59}},
+                    {TEXT("WallWalk"),{-8.4,-359.5,62.6},{-8.8,-355,63}},
+                    {TEXT("GateWalk"),{-2.5,-352.5,64.6},{-7,-353.3,65}},
+                    {TEXT("KeepRoof"),{-.2,-362,70.6},{-3.5,-354,66}},
+                    {TEXT("CastleOverview"),{11,-336,84},{-2.5,-357,63}},
+                    {TEXT("GateArch"),{-2.5,-348.3,58.8},{-2.5,-352,59.25}},
+                    {TEXT("GateJamb"),{-1.8,-349.4,59.2},{-3.75,-351.6,59.55}},
+                    {TEXT("Stringers"),{-8.5,-327.4,51.55},{-8.5,-330.5,51.5}},
+                    {TEXT("Valley"),{0,-309,56},{-6,-330,55.7}}
+                };
+                const int Index=S.Step-16;
+                if(Index<UE_ARRAY_COUNT(Tour))
+                {
+                    if(!S.Settle) SdfViews::Apply(PC,Tour[Index]);
+                    if(++S.Settle<70) return;
+                    FScreenshotRequest::RequestScreenshot(S.Views/(FString(Tour[Index].Name)+TEXT(".png")),false,false);
+                    S.Settle=0;
+                    ++S.Step;
+                    return;
+                }
+                if(Index==UE_ARRAY_COUNT(Tour))
+                {
+                    SdfViews::Apply(PC,MillView);
+                    ++S.Step;
+                    return;
+                }
+            }
+            if (S.Capture) FPlatformMisc::RequestExit(false);
+            else if (++S.Settle>240)
+            {
+                if (FParse::Param(FCommandLine::Get(),TEXT("SdfShapeProbe")))
+                {
+                    HideHud=false;
+                    ShowShapes=true;
+                    S.Mill.Inspect(S.Native->Session,*this);
+                    UE_LOG(LogTemp,Display,TEXT("House overlay %d unions / %d cuts"),SolidCount,CutCount);
+                }
+                FScreenshotRequest::RequestScreenshot(S.Views/TEXT("test_scene.png"),false,false);
+                ++S.Capture;
+            }
+            return;
+        }
         if (FParse::Param(FCommandLine::Get(),TEXT("SdfMoonProbe")))
         {
             // Hold the viewpoint and clouds still while the real-time sky

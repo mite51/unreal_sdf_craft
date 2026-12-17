@@ -250,7 +250,25 @@ def tracked_solver(code):
     return once(code, hook, hook + "\n        solved.finish(reuse, scene.reach, mesh, vIdx);")
 
 
+def runtime_header(name, text):
+    path = output / "Runtime/sdf" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() or path.read_text(encoding="utf8") != text:
+        path.write_text(text, encoding="utf8")
+
+
+# Extend only the runtime headers. Existing primitive IDs and the packed
+# primitive layout are shared by the unmodified reference tests and the DLL.
+types = (source.parent / "sdf/SDFTypes.cuh").read_text(encoding="utf8")
+types = once(types, "    SDF_PRIM_COUNT\n", "    SDF_STAIRS,\n    SDF_PRIM_COUNT\n")
+types = once(types, '"Rounded Cone"', '"Rounded Cone", "Stairs"')
+types = once(types, "        case SDF_ELLIPSOID:", "        case SDF_STAIRS:\n        case SDF_ELLIPSOID:")
+runtime_header("SDFTypes.cuh", types)
 sdf = (source.parent / "sdf/SDFEval.cuh").read_text(encoding="utf8")
+hook = "SDF_EVAL_QUAL float evalSinglePrimitive("
+sdf = once(sdf, hook, '#include "Stairs.inl"\n' + hook)
+sdf = once(sdf, "        case SDF_SPHERE:", "        case SDF_STAIRS: d_prim = sdStairs(p, prim.params); break;\n        case SDF_SPHERE:")
+runtime_header("SDFEval.cuh", sdf)
 sdf = once(sdf, '#include "SDFTypes.cuh"', '#include "../sdf/SDFTypes.cuh"')
 hook = "SDF_EVAL_QUAL SDFEvalResult evalUnifiedSDF("
 sdf = once(sdf, hook, '#include "RefineShapes.inl"\n' + hook)

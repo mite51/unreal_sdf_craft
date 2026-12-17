@@ -26,6 +26,13 @@ public:
     FVector Preview = FVector::ZeroVector;
     int32 PreviewTool = 0;
     int32 Tool = 0;
+    bool HasBuildingKit=false;
+    FString PartHint;
+    TArray<FVector> PartLines;
+    bool ShowShapes=false;
+    FString ShapeSection;
+    TArray<FVector> SolidLines,CutLines;
+    int32 SolidCount=0,CutCount=0,ShapeFilter=0;
     bool Interactive = false;
     bool Ready() const;
     bool GroundReady(FVector Location) const;

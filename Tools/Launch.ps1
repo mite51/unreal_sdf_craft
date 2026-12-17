@@ -1,11 +1,21 @@
-param([ValidateSet('Development','Shipping')][string]$Configuration='Development', [ValidateRange(0,1000)][int]$MaxFPS=0,
+param([ValidateSet('Development','Shipping','Editor')][string]$Configuration='Development', [ValidateRange(0,1000)][int]$MaxFPS=0,
+      [Alias('Watermill','test_scene')][switch]$TestScene,
       [switch]$Software,[switch]$Raster,[switch]$Benchmark, [switch]$Empty,[switch]$NoPrefetch,[switch]$NoEarlyFonts,
       [ValidateRange(0,20)][int]$Radius=1,[ValidateRange(8,20)][int]$DetailRadius=8)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
+if ($TestScene -and !$PSBoundParameters.ContainsKey('Configuration')) { $Configuration='Editor' }
 $exe="$root/Saved/Packages/$Configuration/Windows/SdfCraft.exe"
-if (!(Test-Path $exe)) { throw "Package $Configuration first" }
 $flags='-d3d12 -windowed -ResX=960 -ResY=540 -NoVSync -nosplash'
+if ($Configuration -eq 'Editor') {
+    $ue=if ($env:UE_ROOT) { $env:UE_ROOT } else { "$env:USERPROFILE/Epic Games/UE_5.9" }
+    $exe="$ue/Engine/Binaries/Win64/UnrealEditor.exe"
+    $flags="`"$root/SdfCraft.uproject`" -game $flags"
+} elseif (!(Test-Path $exe)) { throw "Package $Configuration first" }
+if ($TestScene) {
+    if ($Benchmark -or $Empty) { throw 'test_scene requires an interactive terrain world' }
+    $flags+=' -SdfTestScene'
+}
 $flags+=" -SdfRadius=$Radius -SdfDetailRadius=$DetailRadius"
 if ($Raster -and $Software) { throw 'Select one lighting mode' }
 if ($Software) { $flags += " -SdfSoftware" }

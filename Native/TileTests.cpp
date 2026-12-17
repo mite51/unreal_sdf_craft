@@ -108,6 +108,325 @@ static void checkCastleJoins(SdfSession* session)
     checkCastleEdge(parts[0],0,true,right);
 }
 
+static void checkParts(SdfSession* session)
+{
+    using A=SdfAction;
+    const auto file=std::filesystem::absolute("mill-parts-test.sdf");
+    SdfCommand cmd{};
+    cmd.File=file.c_str();
+    const SdfBlock wall{MillPart::Window,-11,-321,50,0};
+    const SdfBlock roof{MillPart::RoofSlope,-11,-325,56,2};
+    cmd.TileCount=1;
+    cmd.TileX[0]=-1;
+    cmd.TileZ[0]=-6;
+    cmd.InitialBlocks=&wall;
+    cmd.InitialCount=1;
+    auto check=[&](A action,const SdfBlock* expected,bool success=true)
+    {
+        cmd.Action=action;
+        SdfResult r{};
+        const SdfBlock* current=nullptr;
+        if(SdfEdit(session,&cmd,&r)!=success || SdfGetBlocks(session,&current)!=(expected?1:0) ||
+           (expected && !(*current==*expected)))
+            throw std::runtime_error(std::string("Mill part history: ")+r.Message);
+    };
+    check(A::Watermill,&wall);
+    // Verify the GPU terrain buffer itself contains the prefab. Aim from
+    // within the same chunk so no unloaded neighbour is needed for the ray.
+    auto window=[&](bool present)
+    {
+        SdfTileView tile{},chunks[16]{};
+        if(auto error=SdfBuildParts(session,-1,-6,0x8000,&tile,chunks))
+            throw std::runtime_error(error);
+        const auto& c=chunks[15];
+        int glass=0;
+        for(int i=0;i<c.VertexCount;++i) if(c.Vertices[i].Layers[0]==68) ++glass;
+        const float eye[]={-11,-320.25f,51.5f},dir[]={0,-1,0};
+        SdfPartHit hit{};
+        const bool owns=SdfTracePart(session,eye,dir,&hit) && hit.Index==0;
+        if((glass>0)!=present || owns!=present || !c.AdaptiveCount)
+            throw std::runtime_error("Window SDF geometry and pick disagreed");
+    };
+    window(true);
+    cmd.Origin[0]=-11; cmd.Origin[1]=51.5f; cmd.Origin[2]=-320.25f;
+    cmd.Direction[2]=-1;
+    check(A::Cut,&wall);
+    window(false);
+    check(A::Undo,&wall);
+    window(true);
+    cmd.Block={MillPart::Entry,-10,-321,51,2};
+    check(A::PlacePart,&wall,false);
+    // New panels fit inside one cell of depth. A mine must leave the other
+    // half of the window and both the upper and lower courses pickable.
+    SdfBlock panel{MillPart::Window,-11,-320,50,2,0,0,MillForm::Assembly};
+    cmd.InitialBlocks=&panel;
+    check(A::Watermill,&panel);
+    const SdfBlock* blocks=nullptr;
+    SdfGetBlocks(session,&blocks);
+    auto cell=blocks[0];
+    cell.X=-11; cell.Y=-321; cell.Z=51;
+    auto edit=[&](A a,int count,bool success=true)
+    {
+        cmd.Action=a;
+        SdfResult r{};
+        if(SdfEdit(session,&cmd,&r)!=success || SdfGetBlocks(session,&blocks)!=count)
+            throw std::runtime_error(std::string("Cell history: ")+r.Message);
+    };
+    auto verify=[&](int expected)
+    {
+        SdfTileView tile{},chunks[16]{};
+        if(auto error=SdfBuildParts(session,-1,-6,0x8000,&tile,chunks))
+            throw std::runtime_error(error);
+        auto ray=[&](float x,float z)
+        {
+            const float eye[]={x,-321.5f,z},dir[]={0,1,0};
+            SdfPartHit hit{};
+            return SdfTracePart(session,eye,dir,&hit) ? hit.Index : -1;
+        };
+        if(ray(-10.7f,51.5f)!=expected || ray(-11.3f,51.5f)!=0 ||
+           ray(-10.7f,50.5f)!=0 || ray(-10.7f,52.5f)!=0)
+            throw std::runtime_error("Cell edit affected neighbouring window geometry");
+    };
+    verify(0);
+    cmd.Block=cell;
+    edit(A::MinePart,2);
+    verify(-1);
+    edit(A::MinePart,2,false);
+    // A cut face must target the adjacent intact cell, not the cutter.
+    const float inside[]={-10.5f,-320.4f,51.5f},left[]={-1,0,0};
+    SdfPartHit side{};
+    if(!SdfTracePart(session,inside,left,&side) || side.Index!=0 ||
+       side.Cell[0]!=-12 || side.Cell[1]!=-321 || side.Cell[2]!=51)
+        throw std::runtime_error("Exposed face lost original owner");
+    cmd.Block.X=-12;
+    edit(A::MinePart,3);
+    const float other[]={-11.3f,-321.5f,51.5f},forward[]={0,1,0};
+    if(SdfTracePart(session,other,forward,&side) && side.Index>=0)
+        throw std::runtime_error("Second mine left window material");
+    edit(A::Undo,2);
+    verify(-1);
+    edit(A::Undo,1);
+    verify(0);
+    edit(A::Redo,2);
+    verify(-1);
+    cmd.Block={MillPart::Wall,-11,-321,51,2,0,0,MillForm::Unit};
+    edit(A::PlacePart,3);
+    verify(2);
+    edit(A::PlacePart,3,false);
+    edit(A::Save,3);
+    cmd.Block=blocks[2];
+    edit(A::MinePart,2);
+    verify(-1);
+    edit(A::Load,3);
+    verify(2);
+    edit(A::Undo,2);
+    cmd.Block=cell;
+    edit(A::PlacePart,1);
+    verify(0);
+    cmd.Block=roof;
+    edit(A::PlacePart,2);
+    edit(A::PlacePart,2,false);
+    // Two unit details can be authored in the same cell of the initial plan.
+    // Replacing only the beam after mining the wall must survive a round trip.
+    SdfBlock trim[]={{MillPart::Wall,-11,-321,51,0,0,0,MillForm::Unit},
+                     {MillPart::Beam,-11,-321,51,0,0,0,MillForm::Unit}};
+    cmd.InitialBlocks=trim;
+    cmd.InitialCount=2;
+    edit(A::Watermill,2);
+    cmd.Block=blocks[0];
+    edit(A::MinePart,3);
+    cmd.Block=trim[1];
+    edit(A::PlacePart,4);
+    edit(A::Save,4);
+    edit(A::Load,4);
+    cmd.Block=blocks[3];
+    edit(A::MinePart,3);
+    // The four door panels should leave no residual shapes or cutter after
+    // complete removal, even after saving and loading a partially mined door.
+    SdfBlock door[4];
+    for(int i=0;i<4;++i)
+        door[i]={MillPart::Entry,-9+i%2,-325,50+i/2,0,0,0,MillForm::Unit};
+    cmd.InitialBlocks=door;
+    cmd.InitialCount=4;
+    edit(A::Watermill,4);
+    for(int i=3;i>=0;--i)
+    {
+        cmd.Block=blocks[i];
+        cmd.Action=A::MinePart;
+        SdfResult result{};
+        if(!SdfEdit(session,&cmd,&result) || result.PrimitiveCount!=2+3*i ||
+           SdfGetBlocks(session,&blocks)!=i)
+            throw std::runtime_error("Door removal left residual primitives");
+        if(i==3) { edit(A::Save,3); edit(A::Load,3); }
+    }
+    edit(A::Undo,1);
+    edit(A::Redo,0);
+    for(int part=0;part<int(MillPart::Count);++part)
+        for(int turn=0;turn<4;++turn)
+        {
+            SdfBlock b{MillPart(part),-10,-321,51,turn};
+            b.SelectForm();
+            if(b.Form!=MillForm::Unit) continue;
+            SdfPartLine lines[256];
+            const int n=SdfPartOutline(&b,lines,256);
+            if(n<=0 || n==256) throw std::runtime_error("Invalid unit preview");
+            const int origin[]={b.X,b.Y,b.Z};
+            for(int i=0;i<n;++i)
+                for(const auto* end:{lines[i].A,lines[i].B})
+                    for(int axis=0;axis<3;++axis)
+                        if(end[axis]<origin[axis]-.001f || end[axis]>origin[axis]+1.001f)
+                            throw std::runtime_error("Unit crosses grid boundary");
+        }
+    using P=MillPart;
+    std::vector<SdfBlock> house;
+    for(P part:{P::Plinth,P::Steps,P::Wall,P::Floor,P::Post,P::Beam,P::Window,P::Entry,P::RoofSlope})
+        house.push_back({part,-8,-328,50,0,0,0,MillForm::House});
+    cmd.InitialBlocks=house.data();
+    cmd.InitialCount=int(house.size());
+    edit(A::Watermill,9);
+    edit(A::Save,9);
+    edit(A::Load,9);
+    int additions=0,cuts=0;
+    for(int section=0;section<9;++section)
+        for(int i=0;i<blocks[section].Count;++i)
+        {
+            SdfPartLine lines[64];
+            bool cut=false;
+            int n=SdfPrimitiveOutline(session,blocks[section].First+i,lines,64,&cut);
+            if(blocks[section].Part==P::Steps ? n!=24 : (n!=12 && n!=52))
+                throw std::runtime_error("Invalid house wireframe");
+            if(cut) ++cuts; else ++additions;
+        }
+    if(cuts!=4 || additions!=122) throw std::runtime_error("Incorrect house operation counts");
+    SdfTileView tile{},chunks[16]{};
+    if(auto error=SdfBuildParts(session,-1,-6,0x8000,&tile,chunks))
+        throw std::runtime_error(error);
+    auto surface=[&](float x,float y,float z,bool down,P part)
+    {
+        const float eye[]={-8+x,-328+y,50+z},dir[]={0,down?0.f:-1.f,down?-1.f:0.f};
+        SdfPartHit h{};
+        if(!SdfTracePart(session,eye,dir,&h) || h.Index<0 || blocks[h.Index].Part!=part)
+            throw std::runtime_error("Wrong surface at timber house joint");
+        return h;
+    };
+    for(int side:{-1,1})
+    {
+        for(float x:{.4f,1.5f,2.5f,2.75f,3.f,3.35f})
+        {
+            auto hit=surface(side*x,0,11,true,P::RoofSlope);
+            if(std::abs(hit.Point[2]-(59.1f+.3f*std::sqrt(2.f)-x))>.04f)
+                throw std::runtime_error("Roof surface interrupted");
+        }
+        surface(side*2.75f,6,1,false,P::Post);
+        surface(side*2.35f,6,.4f,false,P::Wall);
+        surface(side*1.8f,4.05f,7.f,false,P::Wall);
+    }
+    surface(.5f,6,1.2f,false,P::Entry);
+    // Check both storeys from the cavity. The glazing sits on intact plaster
+    // and the interior cut must not erase the slab separating the rooms.
+    for(float h:{1.43f,4.43f})
+    {
+        const auto inside=surface(1.875f,0,h,false,P::Wall);
+        if(std::abs(inside.Point[1]+331.4f)>.03f)
+            throw std::runtime_error("Window has a hole behind it");
+        surface(1.875f,6,h,false,P::Window);
+    }
+    surface(0,0,4,true,P::Floor);
+    surface(0,0,1,true,P::Plinth);
+    // Keep the entire flight in one loaded chunk, well above the terrain.
+    SdfBlock castle{P::Citadel,-14,-350,64,0,0,0,MillForm::House};
+    cmd.InitialBlocks=&castle;
+    cmd.InitialCount=1;
+    edit(A::Watermill,1);
+    edit(A::Save,1);
+    edit(A::Load,1);
+    SdfPartLine flight[160];
+    bool subtract=false;
+    if(blocks[0].Count!=10 || SdfPrimitiveOutline(session,blocks[0].First+2,flight,160,&subtract)!=150 || subtract)
+        throw std::runtime_error("Castle steps must be one 24-tread solid");
+    if(auto error=SdfBuildParts(session,-1,-6,0x8000,&tile,chunks))
+        throw std::runtime_error(error);
+    auto tread=[&](float x,int i) {
+        float eye[]={x,-335.f+(i+.5f)/3.f,65.f},down[]={0,0,-1};
+        SdfPartHit hit{};
+        if(!SdfTracePart(session,eye,down,&hit) || hit.Index!=0)
+            throw std::runtime_error("Missing stair pick");
+        return hit.Point[2];
+    };
+    for(int i=0;i<24;++i)
+        if(std::abs(tread(-4.5f,i)-(64.f-i/3.f))>.035f)
+            throw std::runtime_error("Stair pitch changed");
+    cmd.Block=blocks[0];
+    cmd.Block.X=-5; cmd.Block.Y=-334; cmd.Block.Z=62;
+    edit(A::MinePart,2);
+    if(std::abs(tread(-4.5f,4)-62.f)>.035f || std::abs(tread(-3.5f,4)-(64.f-4.f/3))>.035f)
+        throw std::runtime_error("Stair mining crossed a cell boundary");
+    cmd.Block.Form=MillForm::Assembly;
+    edit(A::PlacePart,1);
+    if(std::abs(tread(-4.5f,4)-(64.f-4.f/3))>.035f)
+        throw std::runtime_error("Stair repair failed");
+    // Two upside-down unit stairs rise towards the open center of the gate.
+    SdfBlock arch[]={{P::Steps,-4,-328,60,3,0,0,MillForm::Unit,2},
+                     {P::Steps,-2,-328,60,1,0,0,MillForm::Unit,2}};
+    cmd.InitialBlocks=arch;
+    cmd.InitialCount=2;
+    edit(A::Watermill,2);
+    edit(A::Save,2);
+    edit(A::Load,2);
+    if(auto error=SdfBuildParts(session,-1,-6,0x8000,&tile,chunks))
+        throw std::runtime_error(error);
+    auto archHeight=[&](float x,int owner) {
+        float eye[]={x,-327.5f,59.f},up[]={0,0,1};
+        SdfPartHit hit{};
+        if(!SdfTracePart(session,eye,up,&hit)) {
+            if(owner==-1) return 0.f;
+            throw std::runtime_error("Gate stair missing");
+        }
+        if(hit.Index!=owner) throw std::runtime_error("Incorrect gate stair owner");
+        return hit.Point[2];
+    };
+    for(int i=0;i<4;++i) {
+        float offset=(i+.5f)/4;
+        for(int j=0;j<2;++j)
+            if(std::abs(archHeight(j ? -1-offset : -4+offset,j)-(60.f+i*.25f))>.035f)
+                throw std::runtime_error("Gate stairs face the wrong way");
+    }
+    archHeight(-2.5f,-1);
+    cmd.Block=blocks[0];
+    edit(A::MinePart,1);
+    archHeight(-3.5f,-1);
+    archHeight(-1.5f,0);
+    cmd.Block=arch[0];
+    edit(A::PlacePart,2);
+    archHeight(-3.5f,1);
+    // Generated cells participate in history without dirtying the SDF.
+    SdfBlock hybrid[]={{P::Plinth,-8,-328,50,0,0,0,MillForm::House},
+        {P::RoofSlope,-8,-328,50,0,0,0,MillForm::House,1},
+        {P::Window,-10,-325,51,0,0,0,MillForm::Panel},
+        {P::Entry,-8,-325,51,0,0,0,MillForm::Panel,3}};
+    cmd.InitialBlocks=hybrid;
+    cmd.InitialCount=4;
+    edit(A::Watermill,4);
+    for(int i:{2,3})
+    {
+        cmd.Block=blocks[i];
+        cmd.Action=A::MinePart;
+        SdfResult result{};
+        if(!SdfEdit(session,&cmd,&result) || result.Chunks[0] || result.PrimitiveCount!=10 ||
+           SdfGetBlocks(session,&blocks)!=4 || blocks[i].Form!=MillForm::Vacancy)
+            throw std::runtime_error("Generated block remeshed terrain");
+        edit(A::MinePart,4,false);
+        edit(A::Save,4);
+        edit(A::PlacePart,4);
+        edit(A::PlacePart,4,false);
+        edit(A::Load,4);
+        if(blocks[i].Form!=MillForm::Vacancy) throw std::runtime_error("Missing vacancy");
+        edit(A::Undo,4);
+        if(!(blocks[i]==hybrid[i])) throw std::runtime_error("Missing panel variant");
+    }
+    std::filesystem::remove(file);
+}
+
 static void checkEditing(SdfSession* session)
 {
     const auto file = std::filesystem::absolute("edit-test-v3.sdf");
@@ -696,7 +1015,11 @@ int main()
         if (v!=b.VertexCount || i!=b.IndexCount) return 18;
     }
     puts("All streamed tile vertex and index buffers match the serial CPU oracle");
-    try { checkEditing(gpu); checkCaveMesh(gpu); auto* forest=SdfCreate(0); checkForest(forest); SdfDestroy(forest); }
+    try {
+        checkEditing(gpu); checkCaveMesh(gpu);
+        auto* forest=SdfCreate(0); checkForest(forest); SdfDestroy(forest);
+        auto* mill=SdfCreate(0); checkParts(mill); SdfDestroy(mill);
+    }
     catch (const std::exception& e) { puts(e.what()); return 13; }
     SdfDestroy(cpu);
     SdfDestroy(gpu);

@@ -92,13 +92,52 @@ if (sand>=1.) {
 }
 float style=floor(raw/16);
 if(style==1) {
-    float2 course=uv/float2(1.45,.74);
+    float2 size=float2(1.45,.74);
+    float2 course=uv/size;
+    float footprint=length(fwidth(uv));
+#ifdef SDF_MILL
+    // Local metres from each flight's upper landing (WatermillSdf.h).
+    // The porch has three 50 cm treads, the castle has 24 at 1/3 m.
+    float3 porch=float3(p.x+8.,p.y+324.,50.-p.z);
+    float3 gate=float3(p.x+2.5,p.y+350.,57.-p.z);
+    bool houseSteps=abs(porch.x)<=1.276 && porch.y>0 && porch.y<=1.501 && porch.z>=-.001 && porch.z<=1.001;
+    bool castleSteps=abs(gate.x)<=2.001 && gate.y>0 && gate.y<=8.001 && gate.z>=-.001 && gate.z<=10.001;
+    if(houseSteps || castleSteps) {
+        footprint=length(fwidth(p));
+        float3 local=houseSteps ? porch : gate;
+        float run=houseSteps ? .5 : 1./3.;
+        float width=houseSteps ? .85 : 1.;
+        float rise=1./3.;
+        if(axis.x>max(axis.y,axis.z)) {
+            // Keep the exposed side courses level with the risers.
+            size=float2(2.*run,rise);
+            course=local.yz/size;
+        } else {
+            // Unfold the tread and its front into one course. The nosing
+            // lands inside a stone, with the joint at the next inside corner.
+            size=float2(width,run+rise);
+            course=float2(local.x/width+(houseSteps ? .5 : 0.),(local.y+local.z)/size.y);
+        }
+    }
+#endif
     course.x+=.5*fmod(floor(course.y),2);
-    float2 edge=min(frac(course),1-frac(course))*float2(1.45,.74);
-    float bevel=smoothstep(.006,.028+min(length(fwidth(uv)),.033),min(edge.x,edge.y));
+    float2 edge=min(frac(course),1-frac(course))*size;
+    float bevel=smoothstep(.006,.028+min(footprint,.033),min(edge.x,edge.y));
     c=lerp(float3(.095,.09,.08),float3(.50,.47,.39)*(.56+.65*dot(c,float3(.21,.72,.07))+.21*S.noise(floor(course))),bevel);
 }
+#ifdef SDF_MILL
+// The mill kit uses the cloth surface channel for glazed roofing.
+if(style==2) {
+    float2 tile=float2(axis.x>axis.y ? p.y : p.x,p.z)*float2(2.5,3.);
+    tile.x+=.5*fmod(floor(tile.y),2.);
+    float2 edge=frac(tile);
+    float glaze=.75+.25*S.noise(floor(tile))+.19*sin(3.14159*edge.x);
+    c=float3(.012,.128,.45)*glaze*(.5+.5*smoothstep(0,.09,min(edge.x,edge.y)));
+}
+if(id==9 && !cap) c=float3(.82,.68,.45)*(.94+.06*S.noise(floor(p.xy*24)));
+#else
 if(style==2) c=float3(.42,.014,.027)*(.82+.14*cos(uv.x*13)+.04*cos(uv.x*30));
+#endif
 if(style==3) c=float3(.90,.48,.075)*(.85+.15*c.r);
 if(style==4) c=float3(1,.46,.055);
 float grain=S.noise(floor(p.xy*19+p.z*4));

@@ -1,6 +1,7 @@
 #include "SdfGameMode.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -32,6 +33,59 @@ void ASdfExplorer::BeginPlay()
     Fly(true);
 }
 
+// One initial spawn, then normal character movement and collision throughout.
+void ASdfExplorer::CheckCastleWalk(float Dt,UTerrainStream& Stream)
+{
+    static const FVector Route[]={
+        {9.5,10,0},{9.5,5,0},{6.5,5,0},{6.5,3,0},{11.7,3,4},
+        {11.7,5.5,4},{3,5.5,4},{3,11.6,6},{3,12.5,6},{7.5,12.5,6},
+        {7.5,11.5,6},{3.4,11.5,8},{2,12.5,8},{3.4,11.5,8},{7.5,11.5,6},
+        {7.5,12.5,6},{11.5,12.5,6},{11.5,11.5,6},{15.6,11.5,8},{17,12.5,8},
+        {15.6,11.5,8},{11.5,11.5,6},{11.5,12.5,6},{16,12.5,6},{16,5.5,4},
+        {15.5,5.5,4},{15.5,2.5,4},{15.5,5.5,4},{6.5,5.5,4},{6.5,3,4},
+        {11.7,3,8},{11.7,5.5,8},{15.5,5.5,8},{15.5,2.5,8},{15.5,5.5,8},
+        {3.5,5.5,8},{3.5,2.5,8},{3.5,5.5,8},{6.5,5.5,8},{6.5,3,8},
+        {11.7,3,12},{11.7,5.5,12},{9.5,6,12}
+    };
+    const FVector Origin(-12,-365,57);
+    auto* Move=GetCharacterMovement();
+    const double Half=GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    if(CastleWaypoint<0)
+    {
+        const FVector Start=(Origin+Route[0])*100+FVector(0,0,Half+8);
+        if(!Stream.Ready() || !Stream.GroundReady(Start)) return;
+        SetActorLocation(Start);
+        Fly(false);
+        Move->MaxWalkSpeed=360;
+        CastleWaypoint=0;
+    }
+    if(CastleWaypoint>=UE_ARRAY_COUNT(Route)) return;
+    const FVector Feet=(GetActorLocation()-FVector(0,0,Half))/100.-Origin;
+    const FVector Delta=Route[CastleWaypoint]-Feet;
+    WalkTime+=Dt;
+    if(WalkTime>6)
+    {
+        UE_LOG(LogTemp,Error,TEXT("Castle walk blocked at %d, feet %s"),CastleWaypoint,*Feet.ToString());
+        FPlatformMisc::RequestExitWithStatus(false,1);
+        return;
+    }
+    if(Delta.Size2D()<.09)
+    {
+        if(!Move->IsMovingOnGround()) return;
+        Move->StopMovementImmediately();
+        if(FMath::Abs(Delta.Z)>.12) return;
+        WalkTime=0;
+        if(++CastleWaypoint==UE_ARRAY_COUNT(Route))
+        {
+            UE_LOG(LogTemp,Display,TEXT("Castle walk passed: %d waypoints"),CastleWaypoint);
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
+    Move->MaxWalkSpeed=FMath::Clamp(float(Delta.Size2D()*700),60.f,360.f);
+    AddMovementInput(Delta.GetSafeNormal2D());
+}
+
 void ASdfExplorer::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -39,6 +93,12 @@ void ASdfExplorer::Tick(float Dt)
     if (!PC) return;
     auto* Stream=GetWorld()->GetSubsystem<UTerrainStream>();
     if (!Stream || !Stream->Interactive) return;
+    static const bool CastleWalk=FParse::Param(FCommandLine::Get(),TEXT("SdfCastleWalk"));
+    if(CastleWalk && Stream->HasBuildingKit)
+    {
+        CheckCastleWalk(Dt,*Stream);
+        return;
+    }
     float X,Y;
     PC->GetInputMouseDelta(X,Y);
     PC->AddYawInput(X*.32f);
@@ -48,8 +108,9 @@ void ASdfExplorer::Tick(float Dt)
         if (PC->WasInputKeyJustPressed(Keys[I]))
         {
             Fly(true);
-            SdfViews::Apply(PC,I);
-            Stream->Status=SdfViews::Views[I].Name;
+            const auto& View=Stream->HasBuildingKit ? SdfViews::HillViews[I] : SdfViews::Views[I];
+            SdfViews::Apply(PC,View);
+            Stream->Status=View.Name;
         }
     if (PC->WasInputKeyJustPressed(EKeys::F))
     {
@@ -92,10 +153,43 @@ void ASdfHUD::DrawHUD()
     const float X=Canvas->SizeX*.5f, Y=Canvas->SizeY*.5f;
     const FLinearColor Amber(1,.68f,.22f);
     DrawRect(FLinearColor(.008f,.014f,.018f,.83f),16,16,535,58);
-    const TCHAR* Names[]={TEXT("Mine"),TEXT("Cut"),TEXT("Add"),TEXT("Paint"),TEXT("Torch")};
+    const TCHAR* Names[]={TEXT("Mine"),TEXT("Cut"),TEXT("Add"),TEXT("Paint"),TEXT("Torch"),TEXT("Build")};
     DrawText(S->ClockText,Amber,474,23);
     for (int I=0; I<5; ++I)
         DrawText(FString::Printf(TEXT("%d  %s"),I+1,Names[I]),S->Tool==I?Amber:FLinearColor::White,28+I*92,23);
+    if (S->HasBuildingKit)
+    {
+        if (S->ShowShapes)
+        {
+            const FLinearColor Solid(.03f,.84f,1.f), Cut(1.f,.065f,.24f);
+            auto DrawShapes=[&](const TArray<FVector>& Lines,FLinearColor Color)
+            {
+                Color.A=.76f;
+                for (int I=0;I+1<Lines.Num();I+=2)
+                {
+                    const FVector A=Project(Lines[I]),B=Project(Lines[I+1]);
+                    if (A.Z>0 && B.Z>0) DrawLine(A.X,A.Y,B.X,B.Y,Color,1.25f);
+                }
+            };
+            if (S->ShapeFilter!=2) DrawShapes(S->SolidLines,Solid);
+            if (S->ShapeFilter!=1) DrawShapes(S->CutLines,Cut);
+            const float Left=FMath::Max(16.f,Canvas->SizeX-344.f);
+            DrawRect(FLinearColor(.005f,.012f,.022f,.94f),Left,16,328,90);
+            DrawText(TEXT("SDF   /   ")+S->ShapeSection,FLinearColor::White,Left+12,25);
+            DrawText(FString::Printf(TEXT("%d additions"),S->SolidCount),S->ShapeFilter==2?FLinearColor::Gray:Solid,Left+12,51);
+            DrawText(FString::Printf(TEXT("%d cuts"),S->CutCount),S->ShapeFilter==1?FLinearColor::Gray:Cut,Left+170,51);
+            DrawText(TEXT(", / .   Section      U   Filter      J   Hide"),FLinearColor::White,Left+12,78);
+        }
+        else
+        for (int I=0; I+1<S->PartLines.Num(); I+=2)
+        {
+            const FVector A=Project(S->PartLines[I]), B=Project(S->PartLines[I+1]);
+            if (A.Z>0 && B.Z>0) DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.04f,.94f,1.f,.72f),1.3f);
+        }
+        DrawRect(FLinearColor(.008f,.014f,.018f,.83f),16,Canvas->SizeY-50,600,34);
+        DrawText(S->PartHint.IsEmpty() ? TEXT("6  Build    MMB pick a part    J  SDF shapes") : S->PartHint,
+            S->Tool==5 ? Amber : FLinearColor::White,28,Canvas->SizeY-42);
+    }
     DrawText(S->Status+(S->Ready()?TEXT(""):TEXT("   /   Updating")),FLinearColor::White,28,47);
     if (!S->DistanceText.IsEmpty())
     {
