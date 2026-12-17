@@ -7,6 +7,8 @@ Build and mine individual blocks, climb the castle battlements and explore strea
 | [![Timber house with a blue pitched roof and individually editable walls, doors and windows](Concepts/PanelHouse.png)](Concepts/PanelHouse.png) | [![Castle wall walks, stairways and rooftop galleries seen from above](Concepts/CastleOverview.png)](Concepts/CastleOverview.png) |
 | **Terrain and water** | **Day and night lighting** |
 | [![Water flowing beneath a stone bridge on a forested hillside](Measurements/Water/BridgeWide.png)](Measurements/Water/BridgeWide.png) | [![Workshop lanterns lighting the entrance at sunset](Measurements/Water/HardwareDusk.png)](Measurements/Water/HardwareDusk.png) |
+| **Large vistas** | **Mineable terrain** |
+| [![A castle and timber house overlooking a forested valley and distant snowy peaks](Concepts/LargeVistas.png)](Concepts/LargeVistas.png) | [![A tunnel mined into the hillside beside the castle exposes soil and stone](Concepts/MineableTerrain.png)](Concepts/MineableTerrain.png) |
 
 [Changelog](CHANGELOG.md) · [Remaining plan](REMAINING_PLAN.md) · [Technical debt](TECHNICAL_DEBT.md) · [Original milestones](PLAN.md) · [Measurements](MEASUREMENTS.md) · [Workshop performance](Measurements/Performance/index.html) · [Rendering and forest comparison](Measurements/Steady/index.html) · [First-frame comparison](Measurements/FirstFrame/index.html)
 
