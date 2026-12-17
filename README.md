@@ -1,5 +1,13 @@
 # SdfCraft
 
+Build and mine individual blocks, climb the castle battlements and explore streamed terrain in Unreal Engine 5.9.
+
+| Modular building | Walkable battlements |
+|:---:|:---:|
+| [![Timber house with a blue pitched roof and individually editable walls, doors and windows](Concepts/PanelHouse.png)](Concepts/PanelHouse.png) | [![Castle wall walks, stairways and rooftop galleries seen from above](Concepts/CastleOverview.png)](Concepts/CastleOverview.png) |
+| **Terrain and water** | **Day and night lighting** |
+| [![Water flowing beneath a stone bridge on a forested hillside](Measurements/Water/BridgeWide.png)](Measurements/Water/BridgeWide.png) | [![Workshop lanterns lighting the entrance at sunset](Measurements/Water/HardwareDusk.png)](Measurements/Water/HardwareDusk.png) |
+
 [Changelog](CHANGELOG.md) · [Remaining plan](REMAINING_PLAN.md) · [Technical debt](TECHNICAL_DEBT.md) · [Original milestones](PLAN.md) · [Measurements](MEASUREMENTS.md) · [Workshop performance](Measurements/Performance/index.html) · [Rendering and forest comparison](Measurements/Steady/index.html) · [First-frame comparison](Measurements/FirstFrame/index.html)
 
 This is the UE 5.9 Win64 project. The runtime plugin streams a configurable grid of 64-block terrain tiles into the engine Entry map, starting at 3×3 by default. Normal play opens at the hillside workshop. Editing and authored scenes need a usable CUDA device. Direct mesh sharing also needs a matching D3D12 adapter. The CPU fallback provides ordinary terrain. The benchmark retains the earlier procedural scene with collision and editing disabled.
