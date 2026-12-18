@@ -251,7 +251,7 @@ void FHillsideLight::Tick(AActor* Root,FVector Eye,float Dt)
     // Keep some sky fill at the horizon so the ground remains readable.
     // The moon lifts this floor even where its direct light is blocked.
     const float SkyFill=FMath::Lerp(.15f,1.f,Day)+.15f*Moonlight;
-    for(auto* Surface:{Terrain,Foliage,Distant}) if(Surface)
+    for(auto* Surface:{Terrain,Foliage,Distant,Grass}) if(Surface)
     {
         Surface->SetScalarParameterValue(TEXT("Daylight"),SkyFill);
         Surface->SetScalarParameterValue(TEXT("Twilight"),Twilight);

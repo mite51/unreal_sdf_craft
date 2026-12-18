@@ -7,6 +7,7 @@
 #include "SdfBasin.h"
 #include "Engine/Texture2D.h"
 #include "Forest.h"
+#include "Grass.h"
 #include "HillsideLight.h"
 #include "Watermill.h"
 #include "RenderCommandFence.h"
@@ -343,6 +344,8 @@ void ConvertParts(FTile& Output,const SdfTileView* Parts,uint16 Mask,bool Baseli
         if(Simulate && (!Baseline || LaunchCook)) Tile->Cooks[N]=USdfTileComponent::PrepareCook(Tile->Mesh[N]);
         if(Baseline) return;
         auto& M=*Tile->Mesh[N];
+        if(!FParse::Param(FCommandLine::Get(),TEXT("SdfNoGrass")))
+            M.Grass=SdfGrass::scatter(Parts[N],Key.X,Key.Y,N);
         if (!FParse::Param(FCommandLine::Get(),TEXT("SdfStandardWater")))
             for (int Page=0;Page<2;++Page)
             {
@@ -657,6 +660,9 @@ struct FStreamState
     FWatermill Mill;
     FHillsideLight Lighting;
     FForestScene Forest;
+    FGrassScene Grass;
+    TArray<double> GrassFrameTimes,GrassGpuTimes;
+    int GrassBefore=0;
     double Arrival=0;
     UTexture2D* Water=nullptr;
     FSdfBasin Pools[2]={FSdfBasin::ForPage(0),FSdfBasin::ForPage(1)};
@@ -994,7 +1000,8 @@ FString UTerrainStream::Inspector() const
     return FString::Printf(TEXT("View %d    Detail %d    %d / %d tiles    %d distant\n"),State->Radius,State->Detail,State->Tiles.Num(),State->Target,State->CoarseTiles)+
         FString::Printf(TEXT("%d trees    %d batches    %d damaged\n%d meshes    %d adaptive    %d pending    %d cooking / staged\nSmooth %d    Crease %d    Corner %d    Seam %d\nLast edit    %d chunks    %.1f ms"),
         State->Forest.Sites.Num(),State->Forest.Batches.Num(),State->Forest.DamagedCount(),Resident,Adaptive,State->Commands.Num()+State->Rebuild.Num()+int(State->Pending.IsValid())+int(State->Neighbor.IsValid())+int(State->Editing.IsValid()),
-        State->Chunks,Counts[0],Counts[1],Counts[2],Counts[3],LastChunks,LastEditMs);
+        State->Chunks,Counts[0],Counts[1],Counts[2],Counts[3],LastChunks,LastEditMs)+
+        FString::Printf(TEXT("\n%d grass clumps    %d patches"),State->Grass.Instances(),State->Grass.Patches.Num());
 }
 
 // Sample at the engine's frame boundary. Keep the user's lower limit and
@@ -1054,6 +1061,7 @@ void UTerrainStream::Deinitialize()
         FFileHelper::SaveStringToFile(State->TraceRows,*(Audit.Dir/TEXT("edits.csv")));
         if(!Audit.Failed) FFileHelper::SaveStringToFile(Audit.Log+TEXT("PASS\n"),*(Audit.Dir/TEXT("result.txt")));
     }
+    if(State) State->Grass.Clear();
     State.Reset();
     Super::Deinitialize();
 }
@@ -1382,7 +1390,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
     const int PreviousRadius=S.Radius;
     if(S.Window) return S.Window->Tick(S,Root,PC,Material);
     if (!S.DistanceControl && Interactive && !S.Native->Baseline && S.Test.IsEmpty() &&
-        S.LightTest.IsEmpty() && S.Views.IsEmpty() && !S.Route && !S.Trace)
+        S.LightTest.IsEmpty() && (S.Views.IsEmpty() || FParse::Param(FCommandLine::Get(),TEXT("SdfGrassProbe"))) && !S.Route && !S.Trace)
     {
         S.DistanceControl=true;
         int32 Radius=1;
@@ -1836,6 +1844,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
         }
         S.Lighting.Refresh=true;
         S.Forest.Remove(It.Key());
+        for(int N=0;N<16;++N) S.Grass.Remove({It.Key().X*4+N%4,It.Key().Y*4+N/4});
         if(It.Value().Owner && !S.Staged.Contains(It.Key())) It.Value().Owner->Destroy();
         It.RemoveCurrent();
     }
@@ -2252,7 +2261,70 @@ void UTerrainStream::Tick(float DeltaSeconds)
         for (auto Key:Finished) S.Staged.Remove(Key);
         S.EditStart=0;
     }
+    if(Interactive)
+    {
+        TArray<FGrassChunk> GrassChunks;
+        for(const auto& Pair:S.Tiles)
+        {
+            if(Pair.Value.Coarse || FMath::Abs(Pair.Key.X-Center.X)>3 || FMath::Abs(Pair.Key.Y-Center.Y)>3) continue;
+            for(int N=0;N<16;++N) if(auto* Mesh=Pair.Value.Mesh[N])
+                GrassChunks.Add({{Pair.Key.X*4+N%4,Pair.Key.Y*4+N/4},
+                    FVector(Pair.Key.X*6400.,Pair.Key.Y*6400.,0),Mesh->Data});
+        }
+        S.Grass.Update(Root,Eye,GrassChunks);
+        S.Lighting.Grass=S.Grass.Material.Get();
+    }
     if (S.Pending.IsValid()) return;
+    if(Ready() && !S.Views.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("SdfGrassProbe"))
+        && !FScreenshotRequest::IsScreenshotRequested())
+    {
+        static const TCHAR* Names[]={TEXT("Off"),TEXT("Mixed"),TEXT("Short"),TEXT("Medium"),TEXT("Long"),TEXT("Cut"),TEXT("Undo")};
+        if(S.Capture>=UE_ARRAY_COUNT(Names))
+        {
+            FFileHelper::SaveStringToFile(S.Checks?TEXT("pass"):TEXT("fail"),*(S.Views/TEXT("result.txt")));
+            FPlatformMisc::RequestExitWithStatus(false,S.Checks?0:1); return;
+        }
+        if(S.Settle++==0)
+        {
+            SdfViews::Apply(PC,{TEXT("Grass"),{-16,-306,52.1},{-17,-310,50.8}});
+            S.Lighting.Hour=12;
+            FParse::Value(FCommandLine::Get(),TEXT("SdfGrassHour="),S.Lighting.Hour);
+            S.Lighting.Hour=FMath::Clamp(S.Lighting.Hour,0.f,23.999f);
+            auto& Console=IConsoleManager::Get();
+            Console.FindConsoleVariable(TEXT("sdf.Grass"))->Set(S.Capture==0 ? 0 : 1,ECVF_SetByCode);
+            Console.FindConsoleVariable(TEXT("sdf.GrassStyle"))->Set(S.Capture<2 || S.Capture>=5 ? -1 : S.Capture-2,ECVF_SetByCode);
+            S.GrassFrameTimes.Reset(); S.GrassGpuTimes.Reset();
+            if(S.Capture==5)
+            {
+                FVector P;
+                if(!S.Grass.NearestClump(FVector(-1650,-30850,0),P))
+                { FPlatformMisc::RequestExitWithStatus(false,1); return; }
+                S.Commands.Add(SdfCommand{A::Mine,{float(P.X*.01),float(P.Z*.01+2),float(P.Y*.01)},
+                    {0,-1,0},nullptr,0,{},{}});
+            }
+            if(S.Capture==6) S.Commands.Add(SdfCommand{A::Undo,{},{},nullptr,0,{},{}});
+        }
+        if(S.Settle>120 && S.Settle<=180)
+        {
+            S.GrassFrameTimes.Add(DeltaSeconds*1000.);
+            S.GrassGpuTimes.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+        }
+        if(S.Settle>180)
+        {
+            const int Count=S.Grass.Instances();
+            if(S.Capture==1) { S.GrassBefore=Count; S.Checks&=Count>1000; }
+            if(S.Capture==5) S.Checks&=Count<S.GrassBefore;
+            if(S.Capture==6) S.Checks&=Count==S.GrassBefore;
+            S.GrassFrameTimes.Sort(); S.GrassGpuTimes.Sort();
+            const FString Row=FString::Printf(TEXT("%s,%d,%d,%.3f,%.3f,%.3f\n"),Names[S.Capture],Count,S.Grass.Patches.Num(),
+                S.GrassFrameTimes[30],S.GrassFrameTimes[57],S.GrassGpuTimes[30]);
+            if(!S.Capture) FFileHelper::SaveStringToFile(TEXT("view,clumps,patches,median_ms,p95_ms,gpu_median_ms\n"),*(S.Views/TEXT("grass.csv")));
+            FFileHelper::SaveStringToFile(Row,*(S.Views/TEXT("grass.csv")),FFileHelper::EEncodingOptions::AutoDetect,
+                &IFileManager::Get(),FILEWRITE_Append);
+            FScreenshotRequest::RequestScreenshot(S.Views/(FString(Names[S.Capture])+TEXT(".png")),false,false);
+            ++S.Capture; S.Settle=0;
+        }
+    }
     if(Ready() && !S.LightTest.IsEmpty() && !FScreenshotRequest::IsScreenshotRequested())
     {
         auto& L=S.Lighting;
@@ -2379,7 +2451,7 @@ void UTerrainStream::Tick(float DeltaSeconds)
     }
     else if (Ready() && S.WaterProbe && !FScreenshotRequest::IsScreenshotRequested())
         S.CaptureWater(PC,DeltaSeconds);
-    else if (Ready() && !S.Views.IsEmpty() && !FScreenshotRequest::IsScreenshotRequested())
+    else if (Ready() && !S.Views.IsEmpty() && !FParse::Param(FCommandLine::Get(),TEXT("SdfGrassProbe")) && !FScreenshotRequest::IsScreenshotRequested())
     {
         if (S.Native->Mill)
         {

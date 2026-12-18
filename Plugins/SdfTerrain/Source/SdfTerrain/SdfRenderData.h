@@ -4,6 +4,7 @@
 #include "BasinGrid.h"
 #include "DynamicMeshBuilder.h"
 #include "StaticMeshResources.h"
+#include "GrassScatter.h"
 
 struct FSdfRenderData
 {
@@ -20,6 +21,7 @@ struct FSdfRenderData
     int32 Features[4]{};
     TArray<FVector3f> Points;
     TArray<int32> Faces;
+    std::vector<SdfGrass::Seed> Grass;
     FBox Bounds{ForceInit};
     // Render-thread only. During re-registration old and new proxies can overlap.
     int32 ProxyCount = 0;

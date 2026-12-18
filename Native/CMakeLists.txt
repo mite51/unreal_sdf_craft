@@ -89,6 +89,9 @@ target_sources(SdfCuda PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/RuntimeColumns.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/RuntimeColumns.inl" "${CMAKE_CURRENT_BINARY_DIR}/RuntimeTerrain.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/RuntimeBark.cpp" "${CMAKE_CURRENT_BINARY_DIR}/RuntimePlacement.cpp")
 if(BUILD_TESTING)
+    add_executable(GrassTests GrassTests.cpp)
+    target_include_directories(GrassTests PRIVATE ../Plugins/SdfTerrain/Source/SdfTerrain)
+    add_test(NAME RuntimeGrassPlacement COMMAND GrassTests)
     add_executable(PacingTests PacingTests.cpp)
     add_test(NAME AdaptiveGpuPacing COMMAND PacingTests)
     add_executable(DeviceRoundTests DeviceRoundTests.cu)

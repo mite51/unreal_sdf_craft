@@ -23,6 +23,7 @@ struct FHillsideLight
     UMaterialInstanceDynamic* Terrain=nullptr;
     UMaterialInstanceDynamic* Distant=nullptr;
     UMaterialInstanceDynamic* Foliage=nullptr;
+    UMaterialInstanceDynamic* Grass=nullptr;
     UMaterialInstanceDynamic* Clouds=nullptr;
     TArray<SdfLamp> Lamps;
     TArray<SdfLamp> VisibleLamps;
